@@ -35,7 +35,18 @@ async fn try_connect(
     udp: bool,
     password: Option<&str>,
 ) -> Result<(Client, UnboundedReceiver<Event>), Error> {
-    let mut opts = ConnectOptions::new("127.0.0.1", name);
+    connect_from("127.0.0.1", server, name, udp, password).await
+}
+
+/// Connects through `host` (127.0.0.1 or ::1: different client addresses).
+async fn connect_from(
+    host: &str,
+    server: &ServerHandle,
+    name: &str,
+    udp: bool,
+    password: Option<&str>,
+) -> Result<(Client, UnboundedReceiver<Event>), Error> {
+    let mut opts = ConnectOptions::new(host, name);
     opts.port = server.port();
     opts.trusted_certificates = vec![server.certificate_fingerprint().to_string()];
     opts.enable_udp = udp;
@@ -271,9 +282,16 @@ async fn rejects_bad_logins() {
     let server = start(Settings { password: Some("secret".into()), ..Default::default() });
     let err = try_connect(&server, "alice", false, Some("wrong")).await.err().expect("should be rejected");
     assert!(matches!(err, Error::Rejected { kind: RejectKind::WrongServerPassword, .. }), "{err:?}");
-    let Ok(_alice) = try_connect(&server, "alice", false, Some("secret")).await else { panic!("right password refused") };
-    let err = try_connect(&server, "ALICE", false, Some("secret")).await.err().expect("should be rejected");
+    let Ok((_alice, mut first)) = try_connect(&server, "alice", false, Some("secret")).await else {
+        panic!("right password refused")
+    };
+    // The name is taken for anyone else (another address)...
+    let err = connect_from("::1", &server, "ALICE", false, Some("secret")).await.err().expect("should be rejected");
     assert!(matches!(err, Error::Rejected { kind: RejectKind::UsernameInUse, .. }), "{err:?}");
+    // ...but the same device reconnecting replaces its old session.
+    let Ok(_again) = try_connect(&server, "alice", false, Some("secret")).await else { panic!("reconnect refused") };
+    wait_for(&mut first, |e| matches!(e, Event::Disconnected(DisconnectReason::Removed { .. })).then_some(())).await;
+    assert_eq!(server.snapshot().users.len(), 1);
     let err = try_connect(&server, "   ", false, Some("secret")).await.err().expect("should be rejected");
     assert!(matches!(err, Error::Rejected { kind: RejectKind::InvalidUsername, .. }), "{err:?}");
 }

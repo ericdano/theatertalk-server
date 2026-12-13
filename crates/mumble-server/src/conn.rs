@@ -173,8 +173,16 @@ fn login(
     {
         return Err((REJECT_WRONG_SERVER_PW, "Wrong server password.".into()));
     }
-    if inner.peers.values().any(|p| p.name.eq_ignore_ascii_case(&name)) {
-        return Err((REJECT_USERNAME_IN_USE, "That user name is already in use.".into()));
+    if let Some(old) = inner.peers.values().find(|p| p.name.eq_ignore_ascii_case(&name)) {
+        // The same name from the same address is that device reconnecting
+        // after its connection dropped; the old session is a ghost that
+        // would otherwise linger until it times out.
+        if old.tcp_ip.to_canonical() != ip.to_canonical() {
+            return Err((REJECT_USERNAME_IN_USE, "That user name is already in use.".into()));
+        }
+        let old = old.session;
+        tracing::info!(session = old, "replaced by a reconnect from the same address");
+        inner.remove_peer(old, Some("Reconnected.".into()));
     }
     if inner.peers.len() as u32 >= inner.settings.max_users {
         return Err((REJECT_SERVER_FULL, "The server is full.".into()));
