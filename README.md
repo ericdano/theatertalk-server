@@ -1,0 +1,79 @@
+# TheaterTalk Server
+
+<img src="branding/theatertalk-icon.png" alt="" width="128" align="right">
+
+A voice chat server for the people in one building: a cast and crew, a
+classroom, an office. Run it on a Mac and everyone on the same Wi-Fi network
+can talk to each other from their phones, tablets or computers, with
+channels for each group (Stage, Backstage, Booth…).
+
+TheaterTalk speaks the [Mumble](https://www.mumble.info) protocol, so any
+Mumble client can connect: Mumble on Windows, macOS and Linux, and the Mumble
+apps for phones.
+
+## Download
+
+Get the signed and notarized Mac app from
+[Releases](../../releases). It needs macOS 14 or later and runs on Apple
+silicon and Intel Macs.
+
+1. Open **TheaterTalk Server** and click **Start**. Allow it to find devices
+   on your local network when macOS asks.
+2. On each device, open a Mumble client. The server shows up under the
+   local network (or LAN) servers. If it doesn't, connect to the address
+   shown in the app, port 64738.
+3. The first time a device connects it asks you to trust the server's
+   certificate. Check that the fingerprint matches the one in the app's
+   settings.
+
+## What it does
+
+- Start and stop from the window or the menu-bar icon. Closing the window
+  keeps the server running in the menu bar.
+- Announces itself over Bonjour (`_mumble._tcp`) so clients find it without
+  an address.
+- Live view of channels, who is connected and who is talking.
+- Move, mute, deafen or disconnect people; add, rename and delete channels.
+- Optional password, welcome message and user limit.
+
+There are no accounts, permissions, bans or database: everyone who can
+connect may talk, whisper, send messages and listen in. The person at the
+Mac is the admin. It is built for a local network, not the internet.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `crates/mumble-core` | Mumble protocol: control messages, OCB2-AES128 voice encryption, voice packet formats, server pings |
+| `crates/mumble-server` | The server, plus a headless `mumble-server` command |
+| `crates/mumble-server-ffi` | Swift bindings for the Mac app (UniFFI) |
+| `macos/` | The SwiftUI Mac app |
+| `proto/` | Mumble's protocol definitions |
+
+## Building
+
+Requirements: Rust (via `rustup`), and for the Mac app Xcode and XcodeGen
+(`brew install xcodegen`).
+
+```sh
+cargo test --workspace                      # unit and end-to-end tests
+cargo run -p mumble-server -- --channel Stage --channel Booth
+
+cd macos && xcodegen && open TheaterTalkServer.xcodeproj
+```
+
+See [macos/README.md](macos/README.md) for the app.
+
+## Credits
+
+TheaterTalk is built on the protocol of [Mumble](https://www.mumble.info),
+free and open-source voice chat software by the Mumble team. TheaterTalk uses
+Mumble's protocol definitions and ports parts of its encryption code, under
+Mumble's BSD 3-Clause licence (`proto/LICENSE.mumble`).
+
+TheaterTalk is an independent project. It is not affiliated with or endorsed
+by the Mumble project.
+
+## Licence
+
+BSD 3-Clause. See [LICENSE](LICENSE).

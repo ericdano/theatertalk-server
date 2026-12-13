@@ -1,0 +1,29 @@
+[package]
+name = "mumble-core"
+description = "Mumble protocol client core: control channel, voice transport, OCB2-AES128 crypto"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "BSD-3-Clause"
+
+[dependencies]
+tokio.workspace = true
+socket2.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+webpki-roots.workspace = true
+prost.workspace = true
+aes.workspace = true
+rcgen.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+hex.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[build-dependencies]
+prost-build.workspace = true
+protox.workspace = true
+
+[target.'cfg(any(target_os = "ios", target_os = "tvos", target_os = "watchos", target_os = "visionos"))'.dependencies]
+libc = "0.2"

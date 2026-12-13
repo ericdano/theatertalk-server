@@ -1,0 +1,26 @@
+[package]
+name = "mumble-server"
+description = "A small Mumble server for local networks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "BSD-3-Clause"
+
+[[bin]]
+name = "mumble-server"
+path = "src/main.rs"
+
+[dependencies]
+mumble-core.workspace = true
+tokio.workspace = true
+socket2.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+prost.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+ring = "0.17"
+

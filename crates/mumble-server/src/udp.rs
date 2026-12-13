@@ -1,0 +1,54 @@
+//! The UDP socket: server-list pings, voice pings and voice.
+
+use std::sync::{Arc, Mutex};
+
+use mumble_core::server_ping;
+use mumble_core::voice::{self, ClientPacket};
+use tokio::net::UdpSocket;
+use tokio::sync::watch;
+
+use crate::state::Inner;
+
+pub async fn run(sock: Arc<UdpSocket>, shared: Arc<Mutex<Inner>>, mut shutdown: watch::Receiver<bool>) {
+    let mut buf = vec![0u8; 2048];
+    loop {
+        let (n, from) = tokio::select! {
+            r = sock.recv_from(&mut buf) => match r {
+                Ok(r) => r,
+                // ICMP errors from earlier sends surface here; they are not fatal.
+                Err(e) => {
+                    tracing::debug!("UDP receive: {e}");
+                    continue;
+                }
+            },
+            _ = shutdown.changed() => return,
+        };
+        let data = &buf[..n];
+
+        // Server-list pings are unencrypted and come from anyone.
+        let status = shared.lock().unwrap().ping_status();
+        if let Some(reply) = server_ping::answer_request(data, &status) {
+            let _ = sock.send_to(&reply, from).await;
+            continue;
+        }
+
+        let sends = {
+            let mut inner = shared.lock().unwrap();
+            let Some((session, plain)) = inner.decrypt_udp(from, data) else { continue };
+            let Some(peer) = inner.peers.get_mut(&session) else { continue };
+            peer.udp_ok = true;
+            match voice::decode_from_client(&plain, peer.format()) {
+                // Voice pings are echoed back as they came.
+                Ok(ClientPacket::Ping(_)) => peer.crypt.encrypt(&plain).map(|e| vec![(from, e)]).unwrap_or_default(),
+                Ok(ClientPacket::Audio(a)) => inner.route_audio(session, a),
+                Err(e) => {
+                    tracing::debug!(session, "bad voice packet: {e}");
+                    Vec::new()
+                }
+            }
+        };
+        for (addr, d) in sends {
+            let _ = sock.send_to(&d, addr).await;
+        }
+    }
+}

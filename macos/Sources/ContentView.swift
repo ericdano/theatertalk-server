@@ -1,0 +1,329 @@
+import SwiftUI
+
+struct ContentView: View {
+  @EnvironmentObject var model: ServerModel
+  @State private var showSettings = false
+  @State private var broadcastText = ""
+  @State private var showBroadcast = false
+
+  var body: some View {
+    VStack(spacing: 0) {
+      StatusHeader()
+      Divider()
+      ChannelTreeView()
+    }
+    .frame(minWidth: 440, minHeight: 420)
+    .toolbar {
+      ToolbarItemGroup {
+        Button {
+          showBroadcast = true
+        } label: {
+          Label("Message everyone", systemImage: "megaphone")
+        }
+        .disabled(!model.isRunning || model.status.users.isEmpty)
+        .help("Send a message to everyone connected")
+
+        Button {
+          showSettings = true
+        } label: {
+          Label("Settings", systemImage: "gearshape")
+        }
+        .help("Server settings")
+      }
+    }
+    .sheet(isPresented: $showSettings) { SettingsSheet() }
+    .alert("Message everyone", isPresented: $showBroadcast) {
+      TextField("Message", text: $broadcastText)
+      Button("Send") {
+        model.messageEveryone(broadcastText)
+        broadcastText = ""
+      }
+      Button("Cancel", role: .cancel) { broadcastText = "" }
+    }
+    .alert(
+      "Server error",
+      isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })
+    ) {
+      Button("OK", role: .cancel) {}
+    } message: {
+      Text(model.errorMessage ?? "")
+    }
+  }
+}
+
+// MARK: - Header
+
+struct StatusHeader: View {
+  @EnvironmentObject var model: ServerModel
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 14) {
+      Circle()
+        .fill(model.isRunning ? Color.green : Color.secondary.opacity(0.4))
+        .frame(width: 12, height: 12)
+        .padding(.top, 5)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(model.settings.name).font(.title2.weight(.semibold))
+        if model.isRunning {
+          let addrs = LocalAddresses.ipv4()
+          Text(
+            addrs.isEmpty
+              ? "Running on port \(model.port)"
+              : "Connect to \(addrs.joined(separator: " or ")), port \(String(model.port))"
+          )
+          .textSelection(.enabled)
+          .foregroundStyle(.secondary)
+          Text("Visible on the local network as “\(model.settings.name)”")
+            .font(.caption).foregroundStyle(.secondary)
+          if model.needsRestart {
+            Label("Restart to apply the new name, port or user limit", systemImage: "arrow.clockwise")
+              .font(.caption).foregroundStyle(.orange)
+          }
+        } else {
+          Text("Stopped").foregroundStyle(.secondary)
+        }
+      }
+      Spacer()
+      VStack(alignment: .trailing, spacing: 6) {
+        if model.isRunning {
+          HStack {
+            if model.needsRestart {
+              Button("Restart") { model.restart() }
+            }
+            Button("Stop") { model.stop() }
+          }
+          Text("\(model.status.users.count) connected")
+            .font(.caption).foregroundStyle(.secondary)
+        } else {
+          Button("Start") { model.start() }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+        }
+      }
+    }
+    .padding(16)
+  }
+}
+
+// MARK: - Channel tree
+
+struct ChannelTreeView: View {
+  @EnvironmentObject var model: ServerModel
+  @State private var renaming: ChannelRow?
+  @State private var newChannelParent: ChannelRow?
+  @State private var nameField = ""
+  @State private var kicking: UserRow?
+  @State private var kickReason = ""
+
+  var body: some View {
+    let channels = model.channelRows
+    List {
+      ForEach(flatten(channels), id: \.channel.id) { item in
+        channelRow(item.channel, depth: item.depth)
+        ForEach(model.status.users.filter { $0.channel == item.channel.id }, id: \.session) { user in
+          userRow(user, depth: item.depth + 1, channels: channels)
+        }
+      }
+    }
+    .listStyle(.inset)
+    .alert("New channel", isPresented: Binding(get: { newChannelParent != nil }, set: { if !$0 { newChannelParent = nil } })) {
+      TextField("Name", text: $nameField)
+      Button("Add") {
+        if let p = newChannelParent { model.addChannel(parent: p.id, name: nameField) }
+        nameField = ""
+      }
+      Button("Cancel", role: .cancel) { nameField = "" }
+    } message: {
+      Text("Inside “\(newChannelParent?.name ?? "")”")
+    }
+    .alert("Rename channel", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+      TextField("Name", text: $nameField)
+      Button("Rename") {
+        if let c = renaming { model.renameChannel(c.id, to: nameField) }
+        nameField = ""
+      }
+      Button("Cancel", role: .cancel) { nameField = "" }
+    }
+    .alert("Disconnect \(kicking?.name ?? "")?", isPresented: Binding(get: { kicking != nil }, set: { if !$0 { kicking = nil } })) {
+      TextField("Reason (optional)", text: $kickReason)
+      Button("Disconnect", role: .destructive) {
+        if let u = kicking { model.kick(u.session, reason: kickReason) }
+        kickReason = ""
+      }
+      Button("Cancel", role: .cancel) { kickReason = "" }
+    } message: {
+      Text("They can reconnect afterwards.")
+    }
+  }
+
+  private struct Item {
+    let channel: ChannelRow
+    let depth: Int
+  }
+
+  private func flatten(_ channels: [ChannelRow]) -> [Item] {
+    var out: [Item] = []
+    func walk(_ id: UInt32, _ depth: Int) {
+      guard let c = channels.first(where: { $0.id == id }) else { return }
+      out.append(Item(channel: c, depth: depth))
+      for child in channels.filter({ $0.parent == id }).sorted(by: { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) {
+        walk(child.id, depth + 1)
+      }
+    }
+    walk(0, 0)
+    return out
+  }
+
+  private func channelRow(_ c: ChannelRow, depth: Int) -> some View {
+    let count = model.status.users.filter { $0.channel == c.id }.count
+    return HStack {
+      Image(systemName: c.id == 0 ? "server.rack" : "number")
+        .foregroundStyle(.secondary)
+        .frame(width: 18)
+      Text(c.name).fontWeight(c.id == 0 ? .semibold : .medium)
+      Spacer()
+      if count > 0 {
+        Text("\(count)").foregroundStyle(.secondary).monospacedDigit()
+      }
+    }
+    .padding(.leading, CGFloat(depth) * 18)
+    .contextMenu {
+      Button("New channel inside…") {
+        nameField = ""
+        newChannelParent = c
+      }
+      Button(c.id == 0 ? "Rename server…" : "Rename…") {
+        nameField = c.name
+        renaming = c
+      }
+      if c.id != 0 {
+        Divider()
+        Button("Delete channel", role: .destructive) { model.removeChannel(c.id) }
+      }
+    }
+  }
+
+  private func userRow(_ u: UserRow, depth: Int, channels: [ChannelRow]) -> some View {
+    HStack(spacing: 8) {
+      ZStack {
+        Circle()
+          .fill(u.talking ? Color.green : Color.secondary.opacity(0.18))
+          .frame(width: 22, height: 22)
+        Image(systemName: "person.fill")
+          .font(.system(size: 11))
+          .foregroundStyle(u.talking ? .white : .secondary)
+      }
+      .animation(.easeOut(duration: 0.12), value: u.talking)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(u.name)
+        Text("\(u.client) · \(u.address)\(u.voiceOverUdp ? "" : " · TCP")")
+          .font(.caption).foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
+      Spacer()
+      if u.serverMute || u.selfMute {
+        Image(systemName: "mic.slash.fill")
+          .foregroundStyle(u.serverMute ? .red : .secondary)
+          .help(u.serverMute ? "Muted by the server" : "Muted themselves")
+      }
+      if u.serverDeaf || u.selfDeaf {
+        Image(systemName: "speaker.slash.fill")
+          .foregroundStyle(u.serverDeaf ? .red : .secondary)
+          .help(u.serverDeaf ? "Deafened by the server" : "Deafened themselves")
+      }
+    }
+    .padding(.leading, CGFloat(depth) * 18)
+    .contextMenu {
+      Menu("Move to") {
+        ForEach(channels, id: \.id) { c in
+          Button(c.name) { model.move(u.session, to: c.id) }.disabled(c.id == u.channel)
+        }
+      }
+      Button(u.serverMute ? "Unmute" : "Mute") { model.setMute(u.session, !u.serverMute) }
+      Button(u.serverDeaf ? "Undeafen" : "Deafen") { model.setDeaf(u.session, !u.serverDeaf) }
+      Divider()
+      Button("Disconnect…", role: .destructive) {
+        kickReason = ""
+        kicking = u
+      }
+    }
+  }
+}
+
+// MARK: - Settings
+
+struct SettingsSheet: View {
+  @EnvironmentObject var model: ServerModel
+  @Environment(\.dismiss) private var dismiss
+  @State private var draft = ServerSettings()
+  @State private var portText = ""
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Form {
+        Section("Server") {
+          TextField("Name", text: $draft.name)
+          TextField("Port", text: $portText)
+          Stepper("Up to \(draft.maxUsers) people", value: $draft.maxUsers, in: 1...500)
+          Toggle("Start the server when the app opens", isOn: $draft.startAtLaunch)
+        }
+        Section {
+          SecureField("Password", text: $draft.password)
+        } header: {
+          Text("Password")
+        } footer: {
+          Text("Leave empty to let anyone on your network join.").font(.caption).foregroundStyle(.secondary)
+        }
+        Section("Welcome message") {
+          TextEditor(text: $draft.welcomeText)
+            .frame(minHeight: 70)
+            .font(.body)
+        }
+        if model.isRunning, !model.fingerprint.isEmpty {
+          Section {
+            Text(formatFingerprint(model.fingerprint))
+              .font(.system(.caption, design: .monospaced))
+              .textSelection(.enabled)
+          } header: {
+            Text("Certificate")
+          } footer: {
+            Text("Devices ask you to trust this the first time they connect. Check that the fingerprint matches.")
+              .font(.caption).foregroundStyle(.secondary)
+          }
+        }
+      }
+      .formStyle(.grouped)
+      HStack {
+        Spacer()
+        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+        Button("Save") {
+          if let p = UInt16(portText.trimmingCharacters(in: .whitespaces)), p > 0 { draft.port = p }
+          draft.channels = model.settings.channels
+          model.settings = draft
+          model.applyLiveSettings()
+          dismiss()
+        }
+        .keyboardShortcut(.defaultAction)
+      }
+      .padding()
+    }
+    .frame(width: 460, height: 560)
+    .onAppear {
+      draft = model.settings
+      portText = String(draft.port)
+    }
+  }
+
+  private func formatFingerprint(_ hex: String) -> String {
+    var pairs: [String] = []
+    var i = hex.startIndex
+    while i < hex.endIndex {
+      let j = hex.index(i, offsetBy: 2, limitedBy: hex.endIndex) ?? hex.endIndex
+      pairs.append(String(hex[i..<j]))
+      i = j
+    }
+    // Two lines of 16 bytes.
+    let half = pairs.count / 2
+    return pairs[..<half].joined(separator: ":") + "\n" + pairs[half...].joined(separator: ":")
+  }
+}

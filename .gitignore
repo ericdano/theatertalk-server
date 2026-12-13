@@ -1,0 +1,9 @@
+/target
+*.pem
+*.p12
+*.p8
+.DS_Store
+/macos/*.xcodeproj
+/macos/Generated
+/macos/build
+/dist

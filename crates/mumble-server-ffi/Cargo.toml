@@ -1,0 +1,22 @@
+[package]
+name = "mumble-server-ffi"
+description = "Swift bindings (UniFFI) for the local Mumble server, used by the macOS app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "BSD-3-Clause"
+
+[lib]
+name = "mumble_server_ffi"
+# staticlib is linked into the app; cdylib lets uniffi-bindgen read the API.
+crate-type = ["staticlib", "cdylib", "lib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+
+[dependencies]
+mumble-server = { path = "../mumble-server" }
+thiserror.workspace = true
+tracing-subscriber.workspace = true
+uniffi = { version = "0.33", features = ["cli"] }
