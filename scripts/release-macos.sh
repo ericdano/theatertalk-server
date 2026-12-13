@@ -26,12 +26,17 @@ xcodebuild -project TheaterTalkServer.xcodeproj -scheme TheaterTalkServer \
   ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$IDENTITY" \
   OTHER_CODE_SIGN_FLAGS="--timestamp" ENABLE_HARDENED_RUNTIME=YES \
+  CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
   build | grep -E "error:|BUILD" || true
 [ -d "$APP" ] || { echo "build failed" >&2; exit 1; }
 
 codesign --verify --strict --deep --verbose=2 "$APP"
-codesign -dv "$APP" 2>&1 | grep -E "Authority=Developer ID|flags=.*runtime" >/dev/null ||
+sig="$(codesign -dvv "$APP" 2>&1)"
+grep -q "Authority=Developer ID Application" <<<"$sig" && grep -q "flags=.*runtime" <<<"$sig" ||
   { echo "not signed with Developer ID and hardened runtime" >&2; exit 1; }
+if codesign -d --entitlements - "$APP" 2>/dev/null | grep -q get-task-allow; then
+  echo "get-task-allow is set; notarization would reject it" >&2; exit 1
+fi
 
 VERSION="$(defaults read "$APP/Contents/Info.plist" CFBundleShortVersionString)"
 mkdir -p "$DIST"
