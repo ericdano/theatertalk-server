@@ -16,6 +16,9 @@ struct TheaterTalkServerApp: App {
       CommandGroup(replacing: .appInfo) {
         Button("About TheaterTalk Server") { Credits.showAboutPanel() }
       }
+      CommandGroup(after: .help) {
+        Button("Buy Me a Coffee…") { NSWorkspace.shared.open(Credits.coffeeURL) }
+      }
     }
 
     MenuBarExtra {
@@ -44,6 +47,7 @@ struct MenuBarContent: View {
     }
     Divider()
     Button("About TheaterTalk Server") { Credits.showAboutPanel() }
+    Button("Buy me a coffee…") { NSWorkspace.shared.open(Credits.coffeeURL) }
     Button("Open window") {
       openWindow(id: "main")
       NSApp.activate()
@@ -75,7 +79,11 @@ enum Credits {
     licence. TheaterTalk uses Mumble's protocol definitions and ports parts of its encryption code.
 
     TheaterTalk is an independent project and is not affiliated with or endorsed by the Mumble project.
+
+    ☕ Support this project: buy me a coffee
     """
+
+  static let coffeeURL = URL(string: "https://buymeacoffee.com/ericdannewitz")!
 
   @MainActor static func showAboutPanel() {
     let body = NSMutableAttributedString(
@@ -83,6 +91,9 @@ enum Credits {
       attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor])
     if let r = text.range(of: "www.mumble.info") {
       body.addAttribute(.link, value: URL(string: "https://www.mumble.info")!, range: NSRange(r, in: text))
+    }
+    if let r = text.range(of: "buy me a coffee") {
+      body.addAttribute(.link, value: coffeeURL, range: NSRange(r, in: text))
     }
     NSApp.orderFrontStandardAboutPanel(options: [.credits: body])
     NSApp.activate()
