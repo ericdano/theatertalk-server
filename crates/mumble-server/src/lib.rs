@@ -166,8 +166,7 @@ impl ServerHandle {
 
         let shared = Arc::new(Mutex::new(Inner::new(settings)));
         let (shutdown, shutdown_rx) = watch::channel(false);
-        let udp = Arc::new(udp);
-        runtime.spawn(udp::run(udp.clone(), shared.clone(), shutdown_rx.clone()));
+        let udp = udp::UdpSockets::start(udp, port, shared.clone(), shutdown_rx.clone());
         {
             let shared = shared.clone();
             let mut stop = shutdown_rx.clone();
@@ -362,6 +361,8 @@ fn bind(port: u16) -> Result<(TcpListener, UdpSocket), StartError> {
 
     let udp = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP)).map_err(err)?;
     udp.set_only_v6(false).map_err(err)?;
+    // Per-address sockets share the port (see udp.rs).
+    udp.set_reuse_address(true).map_err(err)?;
     udp.bind(&udp_addr.into()).map_err(err)?;
     udp.set_nonblocking(true).map_err(err)?;
 

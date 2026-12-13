@@ -23,4 +23,5 @@ tracing-subscriber.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 ring = "0.17"
+if-addrs = "0.16.0"
 

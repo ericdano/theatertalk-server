@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mumble_core::control::ControlMessage;
@@ -15,6 +16,7 @@ use mumble_core::perm;
 use mumble_core::proto::mumble as pb;
 use mumble_core::version::Version;
 use mumble_core::voice::{self, AudioContext, ClientAudio, Format, IncomingAudio, TARGET_LOOPBACK, TARGET_NORMAL};
+use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::Settings;
@@ -56,6 +58,8 @@ pub struct Peer {
     pub crypt: CryptState,
     pub tcp_ip: IpAddr,
     pub udp_addr: Option<SocketAddr>,
+    /// The socket the client's UDP arrives on; replies leave from it.
+    pub udp_sock: Option<Arc<UdpSocket>>,
     /// Voice goes over UDP while the client's UDP works; otherwise it is
     /// tunnelled over TCP.
     pub udp_ok: bool,
@@ -95,7 +99,7 @@ impl Peer {
 }
 
 /// A datagram to send once the lock is released.
-pub type UdpSend = (SocketAddr, Vec<u8>);
+pub type UdpSend = (Arc<UdpSocket>, SocketAddr, Vec<u8>);
 
 pub struct Inner {
     pub settings: Settings,
@@ -358,10 +362,10 @@ impl Inner {
                 volume_adjustment: 1.0,
             };
             let Ok(plain) = voice::encode_for_client(&out, dst.format()) else { continue };
-            match (dst.udp_ok, dst.udp_addr) {
-                (true, Some(addr)) => {
+            match (dst.udp_ok, dst.udp_addr, &dst.udp_sock) {
+                (true, Some(addr), Some(sock)) => {
                     if let Some(enc) = dst.crypt.encrypt(&plain) {
-                        udp.push((addr, enc));
+                        udp.push((sock.clone(), addr, enc));
                     }
                 }
                 _ => dst.send(ControlMessage::UdpTunnel(plain)),

@@ -11,11 +11,12 @@ use mumble_core::version::Version;
 use mumble_core::voice::{self, ClientPacket};
 use ring::rand::{SecureRandom, SystemRandom};
 use tokio::io::AsyncWrite;
-use tokio::net::{TcpStream, UdpSocket};
+use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::timeout;
 use tokio_rustls::TlsAcceptor;
 
+use crate::udp::UdpSockets;
 use crate::state::{Inner, Peer, ROOT, USER_PERMISSIONS};
 
 /// Clients ping every 5–10 s; one that is silent this long is gone.
@@ -35,10 +36,15 @@ pub async fn handle(
     tcp: TcpStream,
     acceptor: TlsAcceptor,
     shared: Arc<Mutex<Inner>>,
-    udp: Arc<UdpSocket>,
+    udp: Arc<UdpSockets>,
     mut shutdown: watch::Receiver<bool>,
 ) {
     let Ok(peer_addr) = tcp.peer_addr() else { return };
+    // The client sends UDP to the address it connected to; make sure a
+    // socket answers from exactly that address.
+    if let Ok(local) = tcp.local_addr() {
+        udp.ensure(local.ip());
+    }
     let _ = tcp.set_nodelay(true);
     let tls = match timeout(LOGIN_TIMEOUT, acceptor.accept(tcp)).await {
         Ok(Ok(t)) => t,
@@ -100,8 +106,8 @@ pub async fn handle(
         match msg {
             Ok(Ok(m)) => {
                 let udp_sends = handle_message(&shared, session, m);
-                for (addr, data) in udp_sends {
-                    let _ = udp.send_to(&data, addr).await;
+                for (sock, addr, data) in udp_sends {
+                    let _ = sock.send_to(&data, addr).await;
                 }
             }
             Ok(Err(e)) => {
@@ -198,6 +204,7 @@ fn login(
         crypt,
         tcp_ip: ip,
         udp_addr: None,
+        udp_sock: None,
         udp_ok: false,
         connected_at: now,
         last_voice: None,
@@ -245,7 +252,7 @@ fn deny(p: &Peer, reason: &str) {
 }
 
 /// Handles a message from a logged-in client. Returns UDP datagrams to send.
-fn handle_message(shared: &Mutex<Inner>, session: u32, msg: ControlMessage) -> Vec<(std::net::SocketAddr, Vec<u8>)> {
+fn handle_message(shared: &Mutex<Inner>, session: u32, msg: ControlMessage) -> Vec<crate::state::UdpSend> {
     let mut inner = shared.lock().unwrap();
     let Some(me) = inner.peers.get_mut(&session) else { return Vec::new() };
     me.last_activity = Instant::now();
@@ -352,7 +359,7 @@ fn handle_message(shared: &Mutex<Inner>, session: u32, msg: ControlMessage) -> V
     Vec::new()
 }
 
-fn user_state(inner: &mut Inner, session: u32, u: pb::UserState) -> Vec<(std::net::SocketAddr, Vec<u8>)> {
+fn user_state(inner: &mut Inner, session: u32, u: pb::UserState) -> Vec<crate::state::UdpSend> {
     if u.session.is_some_and(|s| s != session) {
         deny(&inner.peers[&session], "You can only change your own state.");
         return Vec::new();
