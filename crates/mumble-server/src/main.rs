@@ -20,6 +20,9 @@ struct Args {
     /// A channel under the root (repeatable).
     #[arg(long = "channel")]
     channels: Vec<String>,
+    /// Serve only on this network interface, e.g. en0 (repeatable; default: all).
+    #[arg(long = "interface")]
+    interfaces: Vec<String>,
     /// Where the server certificate is kept.
     #[arg(long, default_value = "~/.theatertalk-server")]
     data_dir: String,
@@ -43,10 +46,16 @@ fn main() -> Result<()> {
         password: a.password,
         welcome_text: a.welcome,
         channels: a.channels.into_iter().map(|name| ChannelSpec { id: None, parent: 0, name }).collect(),
+        interfaces: a.interfaces,
         ..Default::default()
     };
+    let settings_interfaces_empty = settings.interfaces.is_empty();
     let server = ServerHandle::start(settings, identity)?;
     println!("Listening on port {} (certificate SHA-256 {})", server.port(), server.certificate_fingerprint());
+    if !settings_interfaces_empty {
+        let addrs: Vec<String> = server.listening_addresses().iter().map(ToString::to_string).collect();
+        println!("Only on: {}", addrs.join(", "));
+    }
     println!("Press Ctrl-C to stop.");
     loop {
         std::thread::sleep(std::time::Duration::from_secs(5));

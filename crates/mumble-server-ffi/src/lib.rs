@@ -24,6 +24,8 @@ pub struct ServerConfig {
     pub welcome_text: String,
     pub max_users: u32,
     pub channels: Vec<ChannelConfig>,
+    /// Network interfaces to serve on, by BSD name (`en0`); empty serves all.
+    pub interfaces: Vec<String>,
 }
 
 #[derive(uniffi::Record)]
@@ -101,6 +103,7 @@ impl LocalServer {
                 .into_iter()
                 .map(|c| ChannelSpec { id: Some(c.id), parent: c.parent, name: c.name })
                 .collect(),
+            interfaces: config.interfaces,
             ..Default::default()
         };
         let handle = ServerHandle::start(settings, identity).map_err(|e| ServerError::Start(e.to_string()))?;
@@ -117,6 +120,12 @@ impl LocalServer {
 
     pub fn certificate_fingerprint(&self) -> String {
         self.fingerprint.clone()
+    }
+
+    /// Addresses with their own sockets; with chosen interfaces, the only
+    /// addresses the server answers on.
+    pub fn listening_addresses(&self) -> Vec<String> {
+        self.with(|h| h.listening_addresses().iter().map(ToString::to_string).collect()).unwrap_or_default()
     }
 
     pub fn status(&self) -> ServerStatus {

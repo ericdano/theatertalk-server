@@ -37,6 +37,8 @@ silicon and Intel Macs.
 - Live view of channels, who is connected and who is talking.
 - Move, mute, deafen or disconnect people; add, rename and delete channels.
 - Optional password, welcome message and user limit.
+- Choose the port, and listen on all networks or only the ones you pick
+  (say, the show's Ethernet network but not the Mac's Wi-Fi).
 
 There are no accounts, permissions, bans or database: everyone who can
 connect may talk, whisper, send messages and listen in. The person at the
@@ -60,6 +62,7 @@ Requirements: Rust (via `rustup`), and for the Mac app Xcode and XcodeGen
 ```sh
 cargo test --workspace                      # unit and end-to-end tests
 cargo run -p mumble-server -- --channel Stage --channel Booth
+cargo run -p mumble-server -- --interface en0   # only on en0
 
 cd macos && xcodegen && open TheaterTalkServer.xcodeproj
 ```

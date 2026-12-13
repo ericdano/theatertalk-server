@@ -16,7 +16,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::timeout;
 use tokio_rustls::TlsAcceptor;
 
-use crate::udp::UdpSockets;
+use crate::net::Sockets;
 use crate::state::{Inner, Peer, ROOT, USER_PERMISSIONS};
 
 /// Clients ping every 5–10 s; one that is silent this long is gone.
@@ -36,7 +36,7 @@ pub async fn handle(
     tcp: TcpStream,
     acceptor: TlsAcceptor,
     shared: Arc<Mutex<Inner>>,
-    udp: Arc<UdpSockets>,
+    udp: Arc<Sockets>,
     mut shutdown: watch::Receiver<bool>,
 ) {
     let Ok(peer_addr) = tcp.peer_addr() else { return };

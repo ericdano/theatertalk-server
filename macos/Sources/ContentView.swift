@@ -65,7 +65,7 @@ struct StatusHeader: View {
       VStack(alignment: .leading, spacing: 4) {
         Text(model.settings.name).font(.title2.weight(.semibold))
         if model.isRunning {
-          let addrs = LocalAddresses.ipv4()
+          let addrs = LocalAddresses.ipv4(on: model.activeInterfaces)
           Text(
             addrs.isEmpty
               ? "Running on port \(model.port)"
@@ -75,8 +75,14 @@ struct StatusHeader: View {
           .foregroundStyle(.secondary)
           Text("Visible on the local network as “\(model.settings.name)”")
             .font(.caption).foregroundStyle(.secondary)
+          if !model.activeInterfaces.isEmpty {
+            let names = NetworkInterface.all(keeping: model.activeInterfaces)
+              .filter { model.activeInterfaces.contains($0.id) }.map(\.displayName)
+            Label("Only on \(names.joined(separator: ", "))", systemImage: "network")
+              .font(.caption).foregroundStyle(.secondary)
+          }
           if model.needsRestart {
-            Label("Restart to apply the new name, port or user limit", systemImage: "arrow.clockwise")
+            Label("Restart to apply the new name, port, networks or user limit", systemImage: "arrow.clockwise")
               .font(.caption).foregroundStyle(.orange)
           }
         } else {
@@ -126,6 +132,25 @@ struct ChannelTreeView: View {
       }
     }
     .listStyle(.inset)
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      VStack(spacing: 0) {
+        Divider()
+        HStack {
+          Button {
+            nameField = ""
+            newChannelParent = channels.first { $0.id == 0 }
+          } label: {
+            Label("Add channel", systemImage: "plus")
+          }
+          Spacer()
+          Text("Right-click a channel to add one inside it, rename or delete it")
+            .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+      }
+      .background(.bar)
+    }
     .alert("New channel", isPresented: Binding(get: { newChannelParent != nil }, set: { if !$0 { newChannelParent = nil } })) {
       TextField("Name", text: $nameField)
       Button("Add") {
@@ -134,7 +159,7 @@ struct ChannelTreeView: View {
       }
       Button("Cancel", role: .cancel) { nameField = "" }
     } message: {
-      Text("Inside “\(newChannelParent?.name ?? "")”")
+      Text(newChannelParent?.id == 0 ? "A new channel at the top level" : "Inside “\(newChannelParent?.name ?? "")”")
     }
     .alert("Rename channel", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
       TextField("Name", text: $nameField)
@@ -257,15 +282,57 @@ struct SettingsSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var draft = ServerSettings()
   @State private var portText = ""
+  @State private var limitNetworks = false
+  @State private var available: [NetworkInterface] = []
+
+  private var port: UInt16? {
+    guard let p = UInt16(portText.trimmingCharacters(in: .whitespaces)), p > 0 else { return nil }
+    return p
+  }
+  private var canSave: Bool { port != nil && !(limitNetworks && draft.interfaces.isEmpty) }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Form {
         Section("Server") {
           TextField("Name", text: $draft.name)
-          TextField("Port", text: $portText)
           Stepper("Up to \(draft.maxUsers) people", value: $draft.maxUsers, in: 1...500)
           Toggle("Start the server when the app opens", isOn: $draft.startAtLaunch)
+        }
+        Section {
+          Picker("Listen on", selection: $limitNetworks) {
+            Text("All networks").tag(false)
+            Text("Only the networks ticked below").tag(true)
+          }
+          .pickerStyle(.radioGroup)
+          if limitNetworks {
+            ForEach(available) { i in
+              Toggle(isOn: Binding(
+                get: { draft.interfaces.contains(i.id) },
+                set: { on in
+                  draft.interfaces.removeAll { $0 == i.id }
+                  if on { draft.interfaces.append(i.id) }
+                })
+              ) {
+                VStack(alignment: .leading, spacing: 1) {
+                  Text("\(i.displayName) (\(i.id))")
+                  Text(i.ipv4.isEmpty ? "Not connected" : i.ipv4.joined(separator: ", "))
+                    .font(.caption).foregroundStyle(.secondary)
+                }
+              }
+            }
+          }
+          TextField("Port", text: $portText)
+            .foregroundStyle(port == nil ? .red : .primary)
+        } header: {
+          Text("Network")
+        } footer: {
+          Text(
+            limitNetworks
+              ? "Devices on other networks cannot connect or see the server. A ticked network that is not connected yet is used as soon as it is. Port: devices connect to this number (standard: 64738). Changes apply after a restart."
+              : "Port: devices connect to this number (standard: 64738). Changes apply after a restart."
+          )
+          .font(.caption).foregroundStyle(.secondary)
         }
         Section {
           SecureField("Password", text: $draft.password)
@@ -297,20 +364,24 @@ struct SettingsSheet: View {
         Spacer()
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
         Button("Save") {
-          if let p = UInt16(portText.trimmingCharacters(in: .whitespaces)), p > 0 { draft.port = p }
+          if let port { draft.port = port }
+          if !limitNetworks { draft.interfaces = [] }
           draft.channels = model.settings.channels
           model.settings = draft
           model.applyLiveSettings()
           dismiss()
         }
         .keyboardShortcut(.defaultAction)
+        .disabled(!canSave)
       }
       .padding()
     }
-    .frame(width: 460, height: 560)
+    .frame(width: 480, height: 640)
     .onAppear {
       draft = model.settings
       portText = String(draft.port)
+      limitNetworks = !draft.interfaces.isEmpty
+      available = NetworkInterface.all(keeping: draft.interfaces)
     }
   }
 

@@ -84,9 +84,13 @@ async fn login_sees_channels_users_and_welcome() {
 }
 
 async fn voice_between(udp: bool) {
-    let server = default_server();
-    let (alice, mut a_events) = connect(&server, "alice", udp).await;
-    let (_bob, mut b_events) = connect(&server, "bob", udp).await;
+    voice_on(&default_server(), udp).await;
+}
+
+/// Alice talks until Bob hears her.
+async fn voice_on(server: &ServerHandle, udp: bool) {
+    let (alice, mut a_events) = connect(server, "alice", udp).await;
+    let (_bob, mut b_events) = connect(server, "bob", udp).await;
     if udp {
         wait_for(&mut a_events, |e| matches!(e, Event::VoiceTransport(VoiceTransport::Udp)).then_some(())).await;
     }
@@ -291,3 +295,25 @@ async fn certificate_persists() {
     assert_eq!(a.cert_der, b.cert_der);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Serving only the loopback interface: clients on 127.0.0.1 get full
+/// service (TCP, UDP voice, pings); the machine's other addresses refuse.
+#[tokio::test(flavor = "multi_thread")]
+async fn serves_only_the_chosen_interfaces() {
+    let addrs = if_addrs::get_if_addrs().unwrap();
+    let lo = addrs.iter().find(|i| i.ip() == std::net::Ipv4Addr::LOCALHOST).expect("loopback").name.clone();
+    let server = start(Settings { interfaces: vec![lo.clone()], ..Default::default() });
+    let listening = server.listening_addresses();
+    assert!(listening.contains(&std::net::Ipv4Addr::LOCALHOST.into()), "{listening:?}");
+    assert!(addrs.iter().filter(|i| i.name != lo).all(|i| !listening.contains(&i.ip())), "{listening:?}");
+
+    voice_on(&server, true).await;
+    server_ping::query("127.0.0.1", server.port(), WAIT).await.unwrap();
+
+    let other = addrs.iter().find(|i| i.name != lo && i.ip().is_ipv4());
+    if let Some(other) = other {
+        let refused = tokio::net::TcpStream::connect((other.ip(), server.port())).await;
+        assert!(refused.is_err(), "{} should not accept connections", other.ip());
+    }
+}
+

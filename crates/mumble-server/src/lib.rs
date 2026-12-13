@@ -9,6 +9,7 @@
 //! [`ServerHandle`].
 
 mod conn;
+mod net;
 mod state;
 mod udp;
 
@@ -50,6 +51,8 @@ pub struct Settings {
     /// Bits per second each client may send.
     pub max_bandwidth: u32,
     pub channels: Vec<ChannelSpec>,
+    /// Network interfaces to serve on, by name (`en0`); empty serves all.
+    pub interfaces: Vec<String>,
 }
 
 impl Default for Settings {
@@ -62,6 +65,7 @@ impl Default for Settings {
             max_users: 50,
             max_bandwidth: 558_000,
             channels: Vec::new(),
+            interfaces: Vec::new(),
         }
     }
 }
@@ -132,13 +136,15 @@ pub struct ServerHandle {
     shared: Arc<Mutex<Inner>>,
     shutdown: watch::Sender<bool>,
     runtime: Option<tokio::runtime::Runtime>,
+    sockets: Arc<net::Sockets>,
     port: u16,
     cert_sha256: String,
 }
 
 impl ServerHandle {
-    /// Binds TCP and UDP on all interfaces (IPv4 and IPv6) and starts serving
-    /// on a private runtime.
+    /// Binds TCP and UDP (IPv4 and IPv6) on all interfaces, or on the
+    /// addresses of `settings.interfaces`, and starts serving on a private
+    /// runtime.
     pub fn start(settings: Settings, identity: Identity) -> Result<Self, StartError> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -148,8 +154,16 @@ impl ServerHandle {
         let port = settings.port;
         // Sockets register with the runtime they are created in.
         let _guard = runtime.enter();
-        let (listener, udp) = bind(port)?;
-        let port = listener.local_addr()?.port();
+        let only = settings.interfaces.clone();
+        let (wildcard, port) = if only.is_empty() {
+            let (tcp, udp) = bind(port)?;
+            let port = tcp.local_addr()?.port();
+            (Some((tcp, udp)), port)
+        } else if port == 0 {
+            (None, net::free_port()?)
+        } else {
+            (None, port)
+        };
 
         #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
@@ -166,34 +180,23 @@ impl ServerHandle {
 
         let shared = Arc::new(Mutex::new(Inner::new(settings)));
         let (shutdown, shutdown_rx) = watch::channel(false);
-        let udp = udp::UdpSockets::start(udp, port, shared.clone(), shutdown_rx.clone());
-        {
-            let shared = shared.clone();
-            let mut stop = shutdown_rx.clone();
-            runtime.spawn(async move {
-                loop {
-                    let (tcp, _) = tokio::select! {
-                        r = listener.accept() => match r {
-                            Ok(c) => c,
-                            Err(e) => {
-                                tracing::warn!("accept failed: {e}");
-                                continue;
-                            }
-                        },
-                        _ = stop.changed() => return,
-                    };
-                    tokio::spawn(conn::handle(tcp, acceptor.clone(), shared.clone(), udp.clone(), shutdown_rx.clone()));
-                }
-            });
-        }
+        let sockets = net::Sockets::start(port, only, wildcard, shared.clone(), acceptor, shutdown_rx)
+            .map_err(|source| StartError::Bind { port, source })?;
         tracing::info!(port, "server started");
         Ok(Self {
             shared,
             shutdown,
             runtime: Some(runtime),
+            sockets,
             port,
             cert_sha256: mumble_core::cert::sha256_hex(&identity.cert_der),
         })
+    }
+
+    /// Local addresses with their own sockets. With chosen interfaces these
+    /// are the only addresses the server answers on.
+    pub fn listening_addresses(&self) -> Vec<std::net::IpAddr> {
+        self.sockets.addresses()
     }
 
     pub fn port(&self) -> u16 {
@@ -361,7 +364,7 @@ fn bind(port: u16) -> Result<(TcpListener, UdpSocket), StartError> {
 
     let udp = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP)).map_err(err)?;
     udp.set_only_v6(false).map_err(err)?;
-    // Per-address sockets share the port (see udp.rs).
+    // Per-address sockets share the port (see net.rs).
     udp.set_reuse_address(true).map_err(err)?;
     udp.bind(&udp_addr.into()).map_err(err)?;
     udp.set_nonblocking(true).map_err(err)?;

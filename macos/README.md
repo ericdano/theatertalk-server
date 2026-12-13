@@ -17,6 +17,9 @@ anything else that speaks the Mumble protocol.
   come back on the next start.
 - Optional password, welcome message, user limit, and "start when the app
   opens".
+- Choose the port, and whether to listen on all networks or only some (for
+  example Ethernet but not Wi-Fi). The server then accepts connections and
+  announces itself only on those.
 
 There are no accounts, ACLs, bans or database: everyone who can connect may
 talk, whisper, send messages and listen to other channels. The person at the
