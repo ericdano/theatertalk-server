@@ -158,16 +158,48 @@ impl ServerHandle {
             .thread_name("mumble-server")
             .enable_all()
             .build()?;
-        let port = settings.port;
         // Sockets register with the runtime they are created in.
-        let _guard = runtime.enter();
+        let started = {
+            let _guard = runtime.enter();
+            let mut tries = 0;
+            loop {
+                let r = Self::start_in_runtime(settings.clone(), identity.clone());
+                // Port 0 takes a free TCP port and UDP must get the same
+                // number, which something else may hold: pick another.
+                match r {
+                    Err(StartError::Bind { source, .. })
+                        if settings.port == 0 && source.kind() == std::io::ErrorKind::AddrInUse && tries < 20 =>
+                    {
+                        tries += 1;
+                    }
+                    r => break r,
+                }
+            }
+        };
+        match started {
+            Ok(mut server) => {
+                server.runtime = Some(runtime);
+                Ok(server)
+            }
+            Err(e) => {
+                // Dropping a runtime blocks, which panics when the caller
+                // is async code (tests, embedding apps).
+                runtime.shutdown_background();
+                Err(e)
+            }
+        }
+    }
+
+    fn start_in_runtime(settings: Settings, identity: Identity) -> Result<Self, StartError> {
+        let port = settings.port;
+        let settings_port = port;
         let only = settings.interfaces.clone();
         let (wildcard, port) = if only.is_empty() {
             let (tcp, udp) = bind(port)?;
             let port = tcp.local_addr()?.port();
             (Some((tcp, udp)), port)
         } else if port == 0 {
-            (None, net::free_port()?)
+            (None, net::free_port().map_err(|source| StartError::Bind { port, source })?)
         } else {
             (None, port)
         };
@@ -187,13 +219,14 @@ impl ServerHandle {
 
         let shared = Arc::new(Mutex::new(Inner::new(settings)));
         let (shutdown, shutdown_rx) = watch::channel(false);
-        let sockets = net::Sockets::start(port, only, wildcard, shared.clone(), acceptor, shutdown_rx)
+        let fixed_port = settings_port != 0;
+        let sockets = net::Sockets::start(port, only, wildcard, shared.clone(), acceptor, shutdown_rx, fixed_port)
             .map_err(|source| StartError::Bind { port, source })?;
         tracing::info!(port, "server started");
         Ok(Self {
             shared,
             shutdown,
-            runtime: Some(runtime),
+            runtime: None,
             sockets,
             port,
             cert_sha256: mumble_core::cert::sha256_hex(&identity.cert_der),
@@ -358,22 +391,28 @@ fn describe_client(release: &str, version: Version, os: &str) -> String {
 fn bind(port: u16) -> Result<(TcpListener, UdpSocket), StartError> {
     use socket2::{Domain, Protocol, Socket, Type};
     let err = |source| StartError::Bind { port, source };
-    let addr: SocketAddr = (Ipv6Addr::UNSPECIFIED, port).into();
 
+    // Address reuse lets a fixed port be bound again straight after a
+    // restart. But on macOS a wildcard socket can share a port that another
+    // program holds on 127.0.0.1 only, and that program then gets every
+    // loopback connection. A port of 0 (any free one, used by tests) is
+    // chosen so that nobody holds it on loopback, and bound without reuse.
+    let reuse = port != 0;
+    let port = if port == 0 { net::free_port().map_err(err)? } else { port };
+    let addr: SocketAddr = (Ipv6Addr::UNSPECIFIED, port).into();
     let tcp = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP)).map_err(err)?;
     tcp.set_only_v6(false).map_err(err)?;
-    tcp.set_reuse_address(true).map_err(err)?;
+    tcp.set_reuse_address(reuse).map_err(err)?;
     tcp.bind(&addr.into()).map_err(err)?;
     tcp.listen(128).map_err(err)?;
     tcp.set_nonblocking(true).map_err(err)?;
-    // A port of 0 picks a free one; UDP must use the same number.
-    let port = tcp.local_addr().map_err(err)?.as_socket().map(|a| a.port()).unwrap_or(port);
     let udp_addr: SocketAddr = (Ipv6Addr::UNSPECIFIED, port).into();
 
     let udp = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP)).map_err(err)?;
     udp.set_only_v6(false).map_err(err)?;
-    // Per-address sockets share the port (see net.rs).
-    udp.set_reuse_address(true).map_err(err)?;
+    // Per-address sockets share the port (see net.rs); they set reuse
+    // themselves, so the wildcard socket only needs it for a fixed port.
+    udp.set_reuse_address(reuse).map_err(err)?;
     udp.bind(&udp_addr.into()).map_err(err)?;
     udp.set_nonblocking(true).map_err(err)?;
 

@@ -37,6 +37,11 @@ pub struct Sockets {
     /// Interface names to serve on; empty means all.
     only: Vec<String>,
     bound: Mutex<HashMap<IpAddr, Vec<AbortHandle>>>,
+    /// Address reuse for the per-address sockets: needed to share the port
+    /// with the wildcard sockets, or to rebind a fixed port after a restart.
+    /// Chosen interfaces on a port picked by `free_port` go without, so they
+    /// cannot take over a port another server got in the meantime.
+    reuse: bool,
     shared: Arc<Mutex<Inner>>,
     acceptor: TlsAcceptor,
     shutdown: watch::Receiver<bool>,
@@ -59,12 +64,15 @@ impl Sockets {
         shared: Arc<Mutex<Inner>>,
         acceptor: TlsAcceptor,
         shutdown: watch::Receiver<bool>,
+        reuse: bool,
     ) -> Result<Arc<Self>, std::io::Error> {
+        let reuse = reuse || wildcard.is_some();
         let me = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             port,
             only,
             bound: Mutex::default(),
+            reuse,
             shared,
             acceptor,
             shutdown,
@@ -158,11 +166,11 @@ impl Sockets {
         let mut tasks = Vec::new();
         // With chosen interfaces there is no wildcard listener: TCP too.
         if !self.only.is_empty() {
-            let tcp = bind_tcp(addr)?;
+            let tcp = bind_tcp(addr, self.reuse)?;
             let me = self.me.upgrade().expect("sockets alive");
             tasks.push(tokio::spawn(me.accept_loop(tcp)).abort_handle());
         }
-        let sock = match bind_udp(addr) {
+        let sock = match bind_udp(addr, self.reuse) {
             Ok(s) => s,
             Err(e) => {
                 tasks.iter().for_each(AbortHandle::abort);
@@ -206,33 +214,47 @@ fn usable(ip: IpAddr) -> bool {
     !ip.is_unspecified() && !matches!(ip, IpAddr::V6(v6) if v6.is_unicast_link_local())
 }
 
-fn new_socket(addr: SocketAddr, ty: Type, proto: Protocol) -> std::io::Result<Socket> {
+fn new_socket(addr: SocketAddr, ty: Type, proto: Protocol, reuse: bool) -> std::io::Result<Socket> {
     let s = Socket::new(Domain::for_address(addr), ty, Some(proto))?;
-    // Shares the port with the wildcard sockets.
-    s.set_reuse_address(true)?;
+    s.set_reuse_address(reuse)?;
     if addr.is_ipv6() {
         s.set_only_v6(true)?;
     }
     Ok(s)
 }
 
-fn bind_tcp(addr: SocketAddr) -> std::io::Result<TcpListener> {
-    let s = new_socket(addr, Type::STREAM, Protocol::TCP)?;
+fn bind_tcp(addr: SocketAddr, reuse: bool) -> std::io::Result<TcpListener> {
+    let s = new_socket(addr, Type::STREAM, Protocol::TCP, reuse)?;
     s.bind(&addr.into())?;
     s.listen(128)?;
     s.set_nonblocking(true)?;
     TcpListener::from_std(s.into())
 }
 
-fn bind_udp(addr: SocketAddr) -> std::io::Result<UdpSocket> {
-    let s = new_socket(addr, Type::DGRAM, Protocol::UDP)?;
+fn bind_udp(addr: SocketAddr, reuse: bool) -> std::io::Result<UdpSocket> {
+    let s = new_socket(addr, Type::DGRAM, Protocol::UDP, reuse)?;
     s.bind(&addr.into())?;
     s.set_nonblocking(true)?;
     UdpSocket::from_std(s.into())
 }
 
-/// A free port for chosen-interface mode when port 0 is asked for (tests).
+/// A free port for when port 0 is asked for (tests). macOS will put a
+/// wildcard listener on a port another program holds on 127.0.0.1 only,
+/// and that program then answers loopback connections. Taking the port on
+/// both loopback addresses first, without address reuse, makes sure nobody
+/// holds it there. A clash returns AddrInUse; the caller picks again.
 pub fn free_port() -> std::io::Result<u16> {
-    let l = std::net::TcpListener::bind((std::net::Ipv6Addr::UNSPECIFIED, 0))?;
-    Ok(l.local_addr()?.port())
+    use std::net::{Ipv4Addr, Ipv6Addr};
+    let probe = |addr: SocketAddr| -> std::io::Result<Socket> {
+        let s = Socket::new(Domain::for_address(addr), Type::STREAM, Some(Protocol::TCP))?;
+        if addr.is_ipv6() {
+            s.set_only_v6(true)?;
+        }
+        s.bind(&addr.into())?;
+        Ok(s)
+    };
+    let v4 = probe((Ipv4Addr::LOCALHOST, 0).into())?;
+    let port = v4.local_addr()?.as_socket().map(|a| a.port()).unwrap_or(0);
+    let _v6 = probe((Ipv6Addr::LOCALHOST, port).into())?;
+    Ok(port)
 }
