@@ -4,12 +4,15 @@ import SwiftUI
 struct TheaterTalkServerApp: App {
   @StateObject private var model = ServerModel()
   @StateObject private var updates = Updates()
+  @StateObject private var appearance = Appearance()
   @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
   var body: some Scene {
     Window("TheaterTalk Server", id: "main") {
       ContentView()
         .environmentObject(model)
+        .environmentObject(appearance)
+        .appearance(appearance)
         .onAppear {
           delegate.model = model
           updates.model = model
@@ -24,6 +27,13 @@ struct TheaterTalkServerApp: App {
       CommandGroup(after: .help) {
         Button("Buy Me a Coffee…") { NSWorkspace.shared.open(Credits.coffeeURL) }
       }
+    }
+
+    // Settings… (⌘,) in the app menu, as in other Mac apps. The toolbar's
+    // gear button opens the same window.
+    Settings {
+      SettingsWindow(updates: updates, appearance: appearance)
+        .environmentObject(model)
     }
 
     MenuBarExtra {
@@ -53,6 +63,7 @@ struct MenuBarContent: View {
     }
     Divider()
     Button("About TheaterTalk Server") { Credits.showAboutPanel() }
+    SettingsLink { Text("Settings…") }
     CheckForUpdatesButton(updates: updates)
     Button("Buy me a coffee…") { NSWorkspace.shared.open(Credits.coffeeURL) }
     Button("Open window") {

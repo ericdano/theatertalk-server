@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
   @EnvironmentObject var model: ServerModel
-  @State private var showSettings = false
+  @Environment(\.openSettings) private var openSettings
   @State private var broadcastText = ""
   @State private var showBroadcast = false
 
@@ -12,6 +12,7 @@ struct ContentView: View {
       Divider()
       ChannelTreeView()
     }
+    .scaledFont(.body)
     .frame(minWidth: 440, minHeight: 420)
     .toolbar {
       ToolbarItemGroup {
@@ -24,14 +25,14 @@ struct ContentView: View {
         .help("Send a message to everyone connected")
 
         Button {
-          showSettings = true
+          openSettings()
+          NSApp.activate()
         } label: {
           Label("Settings", systemImage: "gearshape")
         }
         .help("Server settings")
       }
     }
-    .sheet(isPresented: $showSettings) { SettingsSheet() }
     .alert("Message everyone", isPresented: $showBroadcast) {
       TextField("Message", text: $broadcastText)
       Button("Send") {
@@ -63,7 +64,7 @@ struct StatusHeader: View {
         .frame(width: 12, height: 12)
         .padding(.top, 5)
       VStack(alignment: .leading, spacing: 4) {
-        Text(model.settings.name).font(.title2.weight(.semibold))
+        Text(model.settings.name).scaledFont(.title2, weight: .semibold)
         if model.isRunning {
           let addrs = LocalAddresses.ipv4(on: model.activeInterfaces)
           Text(
@@ -74,16 +75,16 @@ struct StatusHeader: View {
           .textSelection(.enabled)
           .foregroundStyle(.secondary)
           Text("Visible on the local network as “\(model.settings.name)”")
-            .font(.caption).foregroundStyle(.secondary)
+            .scaledFont(.caption).foregroundStyle(.secondary)
           if !model.activeInterfaces.isEmpty {
             let names = NetworkInterface.all(keeping: model.activeInterfaces)
               .filter { model.activeInterfaces.contains($0.id) }.map(\.displayName)
             Label("Only on \(names.joined(separator: ", "))", systemImage: "network")
-              .font(.caption).foregroundStyle(.secondary)
+              .scaledFont(.caption).foregroundStyle(.secondary)
           }
           if model.needsRestart {
             Label("Restart to apply the new name, port, networks or user limit", systemImage: "arrow.clockwise")
-              .font(.caption).foregroundStyle(.orange)
+              .scaledFont(.caption).foregroundStyle(.orange)
           }
         } else {
           Text("Stopped").foregroundStyle(.secondary)
@@ -99,7 +100,7 @@ struct StatusHeader: View {
             Button("Stop") { model.stop() }
           }
           Text("\(model.status.users.count) connected")
-            .font(.caption).foregroundStyle(.secondary)
+            .scaledFont(.caption).foregroundStyle(.secondary)
         } else {
           Button("Start") { model.start() }
             .buttonStyle(.borderedProminent)
@@ -115,6 +116,8 @@ struct StatusHeader: View {
 
 struct ChannelTreeView: View {
   @EnvironmentObject var model: ServerModel
+  @EnvironmentObject var appearance: Appearance
+  @Environment(\.textScale) private var textScale
   @State private var renaming: ChannelRow?
   @State private var newChannelParent: ChannelRow?
   @State private var nameField = ""
@@ -144,7 +147,7 @@ struct ChannelTreeView: View {
           }
           Spacer()
           Text("Right-click a channel to add one inside it, rename or delete it")
-            .font(.caption).foregroundStyle(.secondary)
+            .scaledFont(.caption).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -243,7 +246,7 @@ struct ChannelTreeView: View {
            "Voice over TCP: UDP isn't getting through for this device yet "
              + "(normal for a few seconds after joining).")
     return Text(label)
-      .font(.caption2.weight(.semibold)).monospaced()
+      .scaledFont(.caption2, weight: .semibold).monospaced()
       .padding(.horizontal, 5).padding(.vertical, 1)
       .foregroundStyle(color)
       .overlay(Capsule().strokeBorder(color.opacity(0.6)))
@@ -255,17 +258,17 @@ struct ChannelTreeView: View {
     HStack(spacing: 8) {
       ZStack {
         Circle()
-          .fill(u.talking ? Color.green : Color.secondary.opacity(0.18))
-          .frame(width: 22, height: 22)
+          .fill(u.talking ? appearance.talking : Color.secondary.opacity(0.18))
+          .frame(width: 22 * textScale, height: 22 * textScale)
         Image(systemName: "person.fill")
-          .font(.system(size: 11))
+          .scaledFont(size: 11)
           .foregroundStyle(u.talking ? .white : .secondary)
       }
       .animation(.easeOut(duration: 0.12), value: u.talking)
       VStack(alignment: .leading, spacing: 1) {
         Text(u.name)
         Text("\(u.client) · \(u.address)")
-          .font(.caption).foregroundStyle(.secondary)
+          .scaledFont(.caption).foregroundStyle(.secondary)
           .lineLimit(1)
       }
       Spacer()
@@ -300,6 +303,25 @@ struct ChannelTreeView: View {
 }
 
 // MARK: - Settings
+
+/// The Settings window: Settings… in the app menu, or the toolbar's gear.
+struct SettingsWindow: View {
+  @ObservedObject var updates: Updates
+  @ObservedObject var appearance: Appearance
+
+  var body: some View {
+    TabView {
+      SettingsSheet()
+        .tabItem { Label("Server", systemImage: "server.rack") }
+      AppearanceSettings(appearance: appearance)
+        .frame(width: 480, height: 520)
+        .tabItem { Label("Appearance", systemImage: "paintpalette") }
+      UpdatesSettings(updates: updates)
+        .frame(width: 480, height: 360)
+        .tabItem { Label("Updates", systemImage: "arrow.down.circle") }
+    }
+  }
+}
 
 struct SettingsSheet: View {
   @EnvironmentObject var model: ServerModel
@@ -341,7 +363,7 @@ struct SettingsSheet: View {
                 VStack(alignment: .leading, spacing: 1) {
                   Text("\(i.displayName) (\(i.id))")
                   Text(i.ipv4.isEmpty ? "Not connected" : i.ipv4.joined(separator: ", "))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .scaledFont(.caption).foregroundStyle(.secondary)
                 }
               }
             }
@@ -356,14 +378,14 @@ struct SettingsSheet: View {
               ? "Devices on other networks cannot connect or see the server. A ticked network that is not connected yet is used as soon as it is. Port: devices connect to this number (standard: 64738). Changes apply after a restart."
               : "Port: devices connect to this number (standard: 64738). Changes apply after a restart."
           )
-          .font(.caption).foregroundStyle(.secondary)
+          .scaledFont(.caption).foregroundStyle(.secondary)
         }
         Section {
           SecureField("Password", text: $draft.password)
         } header: {
           Text("Password")
         } footer: {
-          Text("Leave empty to let anyone on your network join.").font(.caption).foregroundStyle(.secondary)
+          Text("Leave empty to let anyone on your network join.").scaledFont(.caption).foregroundStyle(.secondary)
         }
         Section("Welcome message") {
           TextEditor(text: $draft.welcomeText)
@@ -379,7 +401,7 @@ struct SettingsSheet: View {
             Text("Certificate")
           } footer: {
             Text("Devices ask you to trust this the first time they connect. Check that the fingerprint matches.")
-              .font(.caption).foregroundStyle(.secondary)
+              .scaledFont(.caption).foregroundStyle(.secondary)
           }
         }
       }
