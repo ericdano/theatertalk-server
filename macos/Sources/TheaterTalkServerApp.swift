@@ -3,18 +3,23 @@ import SwiftUI
 @main
 struct TheaterTalkServerApp: App {
   @StateObject private var model = ServerModel()
+  @StateObject private var updates = Updates()
   @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
   var body: some Scene {
     Window("TheaterTalk Server", id: "main") {
       ContentView()
         .environmentObject(model)
-        .onAppear { delegate.model = model }
+        .onAppear {
+          delegate.model = model
+          updates.model = model
+        }
     }
     .defaultSize(width: 520, height: 560)
     .commands {
       CommandGroup(replacing: .appInfo) {
         Button("About TheaterTalk Server") { Credits.showAboutPanel() }
+        CheckForUpdatesButton(updates: updates)
       }
       CommandGroup(after: .help) {
         Button("Buy Me a Coffee…") { NSWorkspace.shared.open(Credits.coffeeURL) }
@@ -22,7 +27,7 @@ struct TheaterTalkServerApp: App {
     }
 
     MenuBarExtra {
-      MenuBarContent().environmentObject(model)
+      MenuBarContent(updates: updates).environmentObject(model)
     } label: {
       Image(systemName: model.isRunning ? "waveform.circle.fill" : "waveform.circle")
     }
@@ -31,6 +36,7 @@ struct TheaterTalkServerApp: App {
 
 struct MenuBarContent: View {
   @EnvironmentObject var model: ServerModel
+  @ObservedObject var updates: Updates
   @Environment(\.openWindow) private var openWindow
 
   var body: some View {
@@ -47,6 +53,7 @@ struct MenuBarContent: View {
     }
     Divider()
     Button("About TheaterTalk Server") { Credits.showAboutPanel() }
+    CheckForUpdatesButton(updates: updates)
     Button("Buy me a coffee…") { NSWorkspace.shared.open(Credits.coffeeURL) }
     Button("Open window") {
       openWindow(id: "main")

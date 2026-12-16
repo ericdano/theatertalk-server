@@ -7,6 +7,12 @@ options:
   deploymentTarget:
     macOS: "14.0"
   createIntermediateGroups: true
+packages:
+  # Auto-update. Updates come from appcast.xml attached to the latest
+  # GitHub release (see scripts/release-macos.sh).
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.6.0
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -20,6 +26,8 @@ targets:
       - path: Resources
       - path: Generated/mumble_server_ffi.swift
         optional: true
+    dependencies:
+      - package: Sparkle
     preBuildScripts:
       - name: Build Rust server library
         script: |
@@ -33,8 +41,8 @@ targets:
         PRODUCT_NAME: TheaterTalk Server
         PRODUCT_BUNDLE_IDENTIFIER: org.theatertalk.server
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        MARKETING_VERSION: "0.2.2"
-        CURRENT_PROJECT_VERSION: "5"
+        MARKETING_VERSION: "0.2.3"
+        CURRENT_PROJECT_VERSION: "6"
         DEVELOPMENT_TEAM: 844722J2VJ
         CODE_SIGN_STYLE: Automatic
         ENABLE_HARDENED_RUNTIME: YES
@@ -53,3 +61,8 @@ targets:
         NSBonjourServices:
           - _mumble._tcp
         LSMinimumSystemVersion: "14.0"
+        SUFeedURL: https://github.com/ericdano/theatertalk-server/releases/latest/download/appcast.xml
+        SUPublicEDKey: W0xm5f11AWqv95LOyVydH8zGiQdGJ+3lpyCPNyPjKJ8=
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 3600
+        SUAllowsAutomaticUpdates: true

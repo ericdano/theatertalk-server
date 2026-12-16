@@ -24,5 +24,15 @@
 	<array>
 		<string>_mumble._tcp</string>
 	</array>
+	<key>SUAllowsAutomaticUpdates</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/ericdano/theatertalk-server/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>W0xm5f11AWqv95LOyVydH8zGiQdGJ+3lpyCPNyPjKJ8=</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>3600</integer>
 </dict>
 </plist>
