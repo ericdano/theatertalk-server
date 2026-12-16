@@ -35,12 +35,23 @@ pub async fn run(sock: Arc<UdpSocket>, shared: Arc<Mutex<Inner>>, mut shutdown: 
 
         let sends = {
             let mut inner = shared.lock().unwrap();
-            let Some((session, plain)) = inner.decrypt_udp(from, data) else { continue };
+            let Some((session, plain)) = inner.decrypt_udp(from, data) else {
+                tracing::debug!(%from, len = data.len(), known = inner.udp_owner.contains_key(&from), "UDP packet did not decrypt");
+                continue;
+            };
             let Some(peer) = inner.peers.get_mut(&session) else { continue };
-            peer.udp_ok = true;
+            // A client kept on TCP for losing packets still pings over UDP;
+            // that must not move it back.
+            if !peer.udp_ok && !peer.loss.forced() {
+                tracing::info!(user = %peer.name, %from, local = ?sock.local_addr().ok(), "voice -> UDP");
+                peer.udp_ok = true;
+            }
             peer.udp_sock = Some(sock.clone());
             match voice::decode_from_client(&plain, peer.format()) {
-                // Voice pings are echoed back as they came.
+                // Voice pings are echoed back as they came, except while the
+                // client is kept on TCP: a client that hears no UDP pongs
+                // tunnels its voice (TheaterTalk's client after 12 s).
+                Ok(ClientPacket::Ping(_)) if peer.loss.forced() => Vec::new(),
                 Ok(ClientPacket::Ping(_)) => peer.crypt.encrypt(&plain).map(|e| vec![(sock.clone(), from, e)]).unwrap_or_default(),
                 Ok(ClientPacket::Audio(a)) => inner.route_audio(session, a),
                 Err(e) => {

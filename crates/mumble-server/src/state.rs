@@ -63,6 +63,8 @@ pub struct Peer {
     /// Voice goes over UDP while the client's UDP works; otherwise it is
     /// tunnelled over TCP.
     pub udp_ok: bool,
+    /// Moves the client to TCP while its UDP voice loses too much.
+    pub loss: crate::fallback::LossWatch,
     pub connected_at: Instant,
     pub last_voice: Option<Instant>,
     pub last_activity: Instant,

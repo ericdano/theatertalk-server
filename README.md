@@ -39,6 +39,9 @@ silicon and Intel Macs.
 - Optional password, welcome message and user limit.
 - Choose the port, and listen on all networks or only the ones you pick
   (say, the show's Ethernet network but not the Mac's Wi-Fi).
+- Keeps voice steady on busy Wi-Fi: a device that loses more than 3% of its
+  voice packets over UDP is moved to TCP for a while, which trades a little
+  delay for no gaps, then tries UDP again.
 
 There are no accounts, permissions, bans or database: everyone who can
 connect may talk, whisper, send messages and listen in. The person at the
@@ -63,6 +66,7 @@ Requirements: Rust (via `rustup`), and for the Mac app Xcode and XcodeGen
 cargo test --workspace                      # unit and end-to-end tests
 cargo run -p mumble-server -- --channel Stage --channel Booth
 cargo run -p mumble-server -- --interface en0   # only on en0
+RUST_LOG=mumble_server=debug cargo run -p mumble-server   # per-device voice stats
 
 cd macos && xcodegen && open TheaterTalkServer.xcodeproj
 ```

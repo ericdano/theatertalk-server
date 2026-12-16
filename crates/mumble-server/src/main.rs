@@ -23,6 +23,10 @@ struct Args {
     /// Serve only on this network interface, e.g. en0 (repeatable; default: all).
     #[arg(long = "interface")]
     interfaces: Vec<String>,
+    /// Move a client's voice from UDP to TCP for a while when it loses more
+    /// than this percentage of packets (0: never).
+    #[arg(long, default_value_t = 3.0)]
+    tcp_fallback_loss: f32,
     /// Where the server certificate is kept.
     #[arg(long, default_value = "~/.theatertalk-server")]
     data_dir: String,
@@ -47,6 +51,7 @@ fn main() -> Result<()> {
         welcome_text: a.welcome,
         channels: a.channels.into_iter().map(|name| ChannelSpec { id: None, parent: 0, name }).collect(),
         interfaces: a.interfaces,
+        tcp_fallback_loss: a.tcp_fallback_loss / 100.0,
         ..Default::default()
     };
     let settings_interfaces_empty = settings.interfaces.is_empty();

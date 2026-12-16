@@ -9,6 +9,7 @@
 //! [`ServerHandle`].
 
 mod conn;
+mod fallback;
 mod net;
 mod state;
 mod udp;
@@ -53,6 +54,9 @@ pub struct Settings {
     pub channels: Vec<ChannelSpec>,
     /// Network interfaces to serve on, by name (`en0`); empty serves all.
     pub interfaces: Vec<String>,
+    /// Voice loss (0.03 = 3 %) at which a client is moved from UDP to TCP
+    /// for a while; 0 never moves anyone. See `fallback.rs`.
+    pub tcp_fallback_loss: f32,
 }
 
 impl Default for Settings {
@@ -66,6 +70,7 @@ impl Default for Settings {
             max_bandwidth: 558_000,
             channels: Vec::new(),
             interfaces: Vec::new(),
+            tcp_fallback_loss: 0.03,
         }
     }
 }

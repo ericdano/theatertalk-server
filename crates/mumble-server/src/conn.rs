@@ -16,6 +16,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::timeout;
 use tokio_rustls::TlsAcceptor;
 
+use crate::fallback::{Change, Counts};
 use crate::net::Sockets;
 use crate::state::{Inner, Peer, ROOT, USER_PERMISSIONS};
 
@@ -214,6 +215,7 @@ fn login(
         udp_addr: None,
         udp_sock: None,
         udp_ok: false,
+        loss: Default::default(),
         connected_at: now,
         last_voice: None,
         last_activity: now,
@@ -251,7 +253,8 @@ fn login(
         recording_allowed: Some(true),
         ..Default::default()
     });
-    tracing::info!(session, name, ip = %ip.to_canonical(), "{name} connected");
+    let (release, os) = (&inner.peers[&session].release, &inner.peers[&session].os);
+    tracing::info!(session, name, ip = %ip.to_canonical(), release, os, "{name} connected");
     Ok(session)
 }
 
@@ -262,11 +265,48 @@ fn deny(p: &Peer, reason: &str) {
 /// Handles a message from a logged-in client. Returns UDP datagrams to send.
 fn handle_message(shared: &Mutex<Inner>, session: u32, msg: ControlMessage) -> Vec<crate::state::UdpSend> {
     let mut inner = shared.lock().unwrap();
+    let threshold = inner.settings.tcp_fallback_loss;
     let Some(me) = inner.peers.get_mut(&session) else { return Vec::new() };
     me.last_activity = Instant::now();
     match msg {
         ControlMessage::Ping(p) => {
             let s = me.crypt.stats;
+            tracing::debug!(
+                user = %me.name,
+                udp_ok = me.udp_ok,
+                client_good = p.good.unwrap_or(0),
+                client_late = p.late.unwrap_or(0),
+                client_lost = p.lost.unwrap_or(0),
+                client_resync = p.resync.unwrap_or(0),
+                client_udp_pkts = p.udp_packets.unwrap_or(0),
+                client_tcp_pkts = p.tcp_packets.unwrap_or(0),
+                udp_ping_ms = p.udp_ping_avg.unwrap_or(0.0),
+                tcp_ping_ms = p.tcp_ping_avg.unwrap_or(0.0),
+                server_good = s.good,
+                server_late = s.late,
+                server_lost = s.lost,
+                server_resync = s.resync,
+                "ping stats"
+            );
+            let up = Counts { good: s.good, lost: s.lost };
+            let down = Counts { good: p.good.unwrap_or(0), lost: p.lost.unwrap_or(0) };
+            match me.loss.update(Instant::now(), threshold, up, down) {
+                Change::None => {}
+                Change::ToTcp { from_client, to_client, for_ } => {
+                    tracing::info!(
+                        user = %me.name,
+                        loss_from_client = format!("{:.1}%", from_client * 100.0),
+                        loss_to_client = format!("{:.1}%", to_client * 100.0),
+                        secs = for_.as_secs(),
+                        "voice -> TCP (UDP losing packets)"
+                    );
+                    me.udp_ok = false;
+                }
+                Change::BackToUdp => tracing::info!(user = %me.name, "letting voice try UDP again"),
+            }
+            // While the client is kept on TCP, saying none of its UDP arrived
+            // makes it tunnel its voice too.
+            let s = if me.loss.forced() { Default::default() } else { s };
             me.send(pb::Ping {
                 timestamp: p.timestamp,
                 good: Some(s.good),
@@ -278,6 +318,9 @@ fn handle_message(shared: &Mutex<Inner>, session: u32, msg: ControlMessage) -> V
         }
         ControlMessage::UdpTunnel(packet) => {
             // The client is tunnelling, so its UDP does not work: reply in kind.
+            if me.udp_ok {
+                tracing::info!(user = %me.name, "voice -> TCP (client sent tunnelled audio)");
+            }
             me.udp_ok = false;
             if let Ok(ClientPacket::Audio(a)) = voice::decode_from_client(&packet, me.format()) {
                 return inner.route_audio(session, a);
