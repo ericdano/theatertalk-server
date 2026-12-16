@@ -120,6 +120,13 @@ async fn serve(tls: tokio_rustls::server::TlsStream<tokio::net::TcpStream>, udp:
     }
 
     let answer_pings = username != "silent";
+    // "held": like TheaterTalk's loss fallback, TCP pings 3 to 7 find the
+    // client held on TCP: UDP pings go unanswered and Ping reports zero UDP.
+    // "zero-good": UDP pings are answered but Ping always reports zero UDP.
+    let held_mode = username == "held";
+    let zero_good = username == "zero-good";
+    let held = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut tcp_pings = 0u32;
     let login: Vec<ControlMessage> = vec![
         pb::Version { version_v1: Some(version.to_v1()), version_v2: Some(version.to_v2()), ..Default::default() }
             .into(),
@@ -158,6 +165,7 @@ async fn serve(tls: tokio_rustls::server::TlsStream<tokio::net::TcpStream>, udp:
     let (stop_tx, mut stop_rx) = mpsc::channel::<()>(1);
     {
         let crypt = crypt.clone();
+        let held = held.clone();
         tokio::spawn(async move {
             let mut buf = [0u8; 2048];
             loop {
@@ -168,7 +176,13 @@ async fn serve(tls: tokio_rustls::server::TlsStream<tokio::net::TcpStream>, udp:
                         let reply = {
                             let mut c = crypt.lock().unwrap();
                             let Some(plain) = c.decrypt(&buf[..n]) else { continue };
-                            let reply = if is_ping(&plain, protobuf) { Some(plain) } else { echo_audio(&plain, protobuf) };
+                            let reply = if !is_ping(&plain, protobuf) {
+                                echo_audio(&plain, protobuf)
+                            } else if held.load(std::sync::atomic::Ordering::SeqCst) {
+                                None
+                            } else {
+                                Some(plain)
+                            };
                             reply.and_then(|r| c.encrypt(&r))
                         };
                         if let Some(r) = reply {
@@ -183,7 +197,11 @@ async fn serve(tls: tokio_rustls::server::TlsStream<tokio::net::TcpStream>, udp:
     while let Ok(msg) = read_message(&mut rd).await {
         let reply: Option<ControlMessage> = match msg {
             ControlMessage::Ping(p) if answer_pings => {
-                Some(pb::Ping { timestamp: p.timestamp, ..Default::default() }.into())
+                tcp_pings += 1;
+                let is_held = held_mode && (3..8).contains(&tcp_pings);
+                held.store(is_held, std::sync::atomic::Ordering::SeqCst);
+                let good = if is_held || zero_good { 0 } else { crypt.lock().unwrap().stats.good };
+                Some(pb::Ping { timestamp: p.timestamp, good: Some(good), ..Default::default() }.into())
             }
             ControlMessage::RequestBlob(b) if b.session_comment.contains(&1) => {
                 Some(pb::UserState { session: Some(1), comment: Some(OTHER_COMMENT.into()), ..Default::default() }.into())
@@ -337,6 +355,65 @@ async fn protobuf_server_with_udp_voice() {
     client.disconnect();
     let e = next_event(&mut events, |e| matches!(e, Event::Disconnected(_))).await;
     assert_eq!(e, Event::Disconnected(DisconnectReason::Requested));
+}
+
+/// Waits up to `secs` for an event; `None` if none came.
+async fn event_within(events: &mut mpsc::UnboundedReceiver<Event>, secs: f32, pred: impl Fn(&Event) -> bool) -> Option<Event> {
+    timeout(Duration::from_secs_f32(secs), async {
+        loop {
+            let e = events.recv().await.expect("event stream ended");
+            if pred(&e) {
+                return e;
+            }
+        }
+    })
+    .await
+    .ok()
+}
+
+fn transport(e: &Event, t: VoiceTransport) -> bool {
+    matches!(e, Event::VoiceTransport(x) if *x == t)
+}
+
+#[tokio::test]
+async fn server_reporting_no_udp_moves_voice_to_tcp_at_once() {
+    let server = start(Version::new(1, 5, 0)).await;
+    let mut o = options(&server, "held");
+    o.ping_interval = Duration::from_millis(100);
+    let (_client, mut events) = Client::connect(o).await.expect("connects");
+    next_event(&mut events, |e| transport(e, VoiceTransport::Udp)).await;
+
+    // Well inside the 12 s UDP timeout: the server's report alone does it.
+    event_within(&mut events, 2.0, |e| transport(e, VoiceTransport::TcpTunnel))
+        .await
+        .expect("moved to TCP on the server's report");
+
+    // Once the server lets go, voice returns to UDP.
+    event_within(&mut events, 3.0, |e| transport(e, VoiceTransport::Udp))
+        .await
+        .expect("back on UDP after the server released it");
+}
+
+#[tokio::test]
+async fn server_reporting_no_udp_keeps_voice_on_tcp() {
+    // UDP pings are answered, but the server says our UDP never arrives:
+    // voice must stay on TCP rather than flip back on every pong.
+    let server = start(Version::new(1, 5, 0)).await;
+    let mut o = options(&server, "zero-good");
+    o.ping_interval = Duration::from_millis(100);
+    let (client, mut events) = Client::connect(o).await.expect("connects");
+    next_event(&mut events, |e| transport(e, VoiceTransport::Udp)).await;
+    event_within(&mut events, 2.0, |e| transport(e, VoiceTransport::TcpTunnel))
+        .await
+        .expect("moved to TCP on the server's report");
+    let flip = event_within(&mut events, 1.0, |e| transport(e, VoiceTransport::Udp)).await;
+    assert!(flip.is_none(), "flipped back to UDP: {flip:?}");
+
+    // Voice still gets through, tunnelled.
+    client.send_audio(frame(3, b"tunnelled")).unwrap();
+    let Event::Audio(a) = next_event(&mut events, |e| matches!(e, Event::Audio(_))).await else { unreachable!() };
+    assert_eq!(a.opus, b"tunnelled");
+    assert!(client.stats().tcp_packets >= 1);
 }
 
 #[tokio::test]

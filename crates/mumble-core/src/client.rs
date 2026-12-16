@@ -7,7 +7,9 @@
 //!
 //! Voice uses UDP once the server answers a UDP ping. While UDP does not work,
 //! voice is tunnelled through TCP. UDP pings keep running, so voice moves back
-//! to UDP when it recovers.
+//! to UDP when it recovers. Voice also moves to TCP at once when the server's
+//! Ping reports that none of our UDP arrived (as the desktop client does), and
+//! stays there until the server reports UDP arriving again.
 
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -390,6 +392,8 @@ impl Client {
             format,
             epoch: started,
             udp_last_pong: None,
+            udp_since: None,
+            server_drops_udp: false,
             transport: VoiceTransport::TcpTunnel,
             last_good_decrypt: Instant::now(),
             last_resync_request: None,
@@ -646,6 +650,11 @@ struct Connection {
     /// Ping timestamps are microseconds since this instant.
     epoch: Instant,
     udp_last_pong: Option<Instant>,
+    /// When voice last moved to UDP, in ping-timestamp microseconds.
+    udp_since: Option<u64>,
+    /// The server said it received none of our UDP: stay on TCP until it
+    /// reports UDP arriving again, even if our UDP pings are answered.
+    server_drops_udp: bool,
     transport: VoiceTransport,
     last_good_decrypt: Instant,
     last_resync_request: Option<Instant>,
@@ -726,6 +735,9 @@ impl Connection {
     fn set_transport(&mut self, t: VoiceTransport) {
         if self.transport != t {
             tracing::info!(transport = ?t, "voice transport changed");
+            if t == VoiceTransport::Udp {
+                self.udp_since = Some(self.now_micros());
+            }
             self.transport = t;
             self.emit(Event::VoiceTransport(t));
         }
@@ -823,10 +835,36 @@ impl Connection {
                     s.udp_ping_ms = Some(rtt);
                     s.udp_ping.add(rtt as f64);
                 }
-                self.set_transport(VoiceTransport::Udp);
+                if !self.server_drops_udp {
+                    self.set_transport(VoiceTransport::Udp);
+                }
             }
             Ok(Packet::Audio(a)) => self.emit(Event::Audio(a)),
             Err(e) => tracing::debug!("bad UDP voice packet: {e}"),
+        }
+    }
+
+    /// Acts on the server's count of our UDP packets from a Ping reply.
+    /// `sent` is the reply's timestamp: when we sent the ping it answers.
+    fn check_server_udp(&mut self, good: Option<u32>, sent: Option<u64>) {
+        match good {
+            // A server that leaves the field out tells us nothing.
+            None => {}
+            Some(0) => {
+                // Only a ping sent after voice moved to UDP counts: an earlier
+                // one may have reached the server before our first UDP ping.
+                let after_switch = matches!((self.udp_since, sent), (Some(since), Some(sent)) if sent > since);
+                if self.transport == VoiceTransport::Udp && after_switch {
+                    tracing::info!("server receives none of our UDP: using TCP for voice");
+                    self.server_drops_udp = true;
+                    self.set_transport(VoiceTransport::TcpTunnel);
+                }
+            }
+            Some(_) if self.server_drops_udp => {
+                tracing::info!("server receives our UDP again");
+                self.server_drops_udp = false;
+            }
+            Some(_) => {}
         }
     }
 
@@ -847,18 +885,21 @@ impl Connection {
             }
             ControlMessage::Ping(m) => {
                 self.in_flight_tcp_pings = 0;
-                let mut s = self.shared.stats.lock().unwrap();
-                if let Some(rtt) = m.timestamp.and_then(|t| self.rtt_ms(t)) {
-                    s.tcp_ping_ms = Some(rtt);
-                    s.tcp_ping.add(rtt as f64);
+                {
+                    let mut s = self.shared.stats.lock().unwrap();
+                    if let Some(rtt) = m.timestamp.and_then(|t| self.rtt_ms(t)) {
+                        s.tcp_ping_ms = Some(rtt);
+                        s.tcp_ping.add(rtt as f64);
+                    }
+                    // The server's view of our UDP packets.
+                    s.remote_crypt = CryptStats {
+                        good: m.good.unwrap_or(0),
+                        late: m.late.unwrap_or(0),
+                        lost: m.lost.unwrap_or(0),
+                        resync: m.resync.unwrap_or(0),
+                    };
                 }
-                // The server's view of our UDP packets.
-                s.remote_crypt = CryptStats {
-                    good: m.good.unwrap_or(0),
-                    late: m.late.unwrap_or(0),
-                    lost: m.lost.unwrap_or(0),
-                    resync: m.resync.unwrap_or(0),
-                };
+                self.check_server_udp(m.good, m.timestamp);
             }
             ControlMessage::ChannelState(m) => {
                 let ch = {
