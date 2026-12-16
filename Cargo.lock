@@ -714,7 +714,7 @@ checksum = "1d87ecb2933e8aeadb3e3a02b828fed80a7528047e68b4f424523a0981a3a084"
 
 [[package]]
 name = "mumble-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "aes",
  "hex",
@@ -736,7 +736,7 @@ dependencies = [
 
 [[package]]
 name = "mumble-server"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -755,7 +755,7 @@ dependencies = [
 
 [[package]]
 name = "mumble-server-ffi"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "mumble-server",
  "thiserror",
