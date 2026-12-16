@@ -48,6 +48,8 @@ pub struct UserRow {
     pub address: String,
     pub client: String,
     pub voice_over_udp: bool,
+    /// Kept on TCP because its UDP was losing packets (weak Wi-Fi).
+    pub voice_held_on_tcp: bool,
     pub online_secs: u64,
 }
 
@@ -148,6 +150,7 @@ impl LocalServer {
                         address: u.address,
                         client: u.client,
                         voice_over_udp: u.voice_over_udp,
+                        voice_held_on_tcp: u.voice_held_on_tcp,
                         online_secs: u.online_secs,
                     })
                     .collect(),

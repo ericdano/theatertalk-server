@@ -100,6 +100,8 @@ pub struct UserInfo {
     /// Client name and version, e.g. "Mumble 1.5.735 (macOS)".
     pub client: String,
     pub voice_over_udp: bool,
+    /// Kept on TCP by the loss fallback because its UDP was losing packets.
+    pub voice_held_on_tcp: bool,
     pub online_secs: u64,
 }
 
@@ -237,6 +239,7 @@ impl ServerHandle {
                     address: p.tcp_ip.to_canonical().to_string(),
                     client: describe_client(&p.release, p.version, &p.os),
                     voice_over_udp: p.udp_ok,
+                    voice_held_on_tcp: p.loss.forced(),
                     online_secs: p.connected_at.elapsed().as_secs(),
                 })
                 .collect(),

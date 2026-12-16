@@ -228,6 +228,29 @@ struct ChannelTreeView: View {
     }
   }
 
+  /// How this device's voice travels: UDP normally, TCP when UDP is lossy
+  /// or blocked.
+  private func transportBadge(_ u: UserRow) -> some View {
+    let (label, color, help): (String, Color, String) =
+      u.voiceOverUdp
+      ? ("UDP", .secondary, "Voice over UDP: the normal, fastest path.")
+      : u.voiceHeldOnTcp
+        ? ("TCP", .orange,
+           "Voice moved to TCP because this device's Wi-Fi was losing packets. "
+             + "TCP doesn't drop audio but can lag on a busy network. "
+             + "The server tries UDP again after a minute or more.")
+        : ("TCP", .yellow,
+           "Voice over TCP: UDP isn't getting through for this device yet "
+             + "(normal for a few seconds after joining).")
+    return Text(label)
+      .font(.caption2.weight(.semibold)).monospaced()
+      .padding(.horizontal, 5).padding(.vertical, 1)
+      .foregroundStyle(color)
+      .overlay(Capsule().strokeBorder(color.opacity(0.6)))
+      .help(help)
+      .accessibilityLabel(u.voiceOverUdp ? "Voice over UDP" : "Voice over TCP")
+  }
+
   private func userRow(_ u: UserRow, depth: Int, channels: [ChannelRow]) -> some View {
     HStack(spacing: 8) {
       ZStack {
@@ -241,11 +264,12 @@ struct ChannelTreeView: View {
       .animation(.easeOut(duration: 0.12), value: u.talking)
       VStack(alignment: .leading, spacing: 1) {
         Text(u.name)
-        Text("\(u.client) · \(u.address)\(u.voiceOverUdp ? "" : " · TCP")")
+        Text("\(u.client) · \(u.address)")
           .font(.caption).foregroundStyle(.secondary)
           .lineLimit(1)
       }
       Spacer()
+      transportBadge(u)
       if u.serverMute || u.selfMute {
         Image(systemName: "mic.slash.fill")
           .foregroundStyle(u.serverMute ? .red : .secondary)
