@@ -12,7 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 mumble-core.workspace = true
-tokio.workspace = true
+# signal: the headless server stops cleanly on Ctrl-C.
+tokio = { workspace = true, features = ["signal"] }
 socket2.workspace = true
 rustls.workspace = true
 tokio-rustls.workspace = true
@@ -24,4 +25,5 @@ anyhow.workspace = true
 clap.workspace = true
 ring = "0.17"
 if-addrs = "0.16.0"
+mdns-sd = "0.23.1"
 

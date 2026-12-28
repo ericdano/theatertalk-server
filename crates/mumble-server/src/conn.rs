@@ -171,6 +171,7 @@ fn login(
     }
     if let Some(pw) = inner.settings.password.as_deref().filter(|p| !p.is_empty())
         && auth.password.as_deref() != Some(pw)
+        && !auth.password.as_ref().is_some_and(|given| inner.settings.also_accepted.iter().any(|a| a == given))
     {
         return Err((REJECT_WRONG_SERVER_PW, "Wrong server password.".into()));
     }

@@ -81,10 +81,11 @@ impl Sockets {
             tokio::spawn(me.clone().accept_loop(tcp));
             tokio::spawn(udp::run(Arc::new(sock), me.shared.clone(), me.shutdown.clone()));
         }
-        if let Some(e) = me.scan() {
-            if !me.only.is_empty() && me.bound.lock().unwrap().is_empty() {
-                return Err(e);
-            }
+        if let Some(e) = me.scan()
+            && !me.only.is_empty()
+            && me.bound.lock().unwrap().is_empty()
+        {
+            return Err(e);
         }
         let weak = Arc::downgrade(&me);
         let mut stop = me.shutdown.clone();

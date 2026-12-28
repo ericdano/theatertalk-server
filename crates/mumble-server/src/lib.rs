@@ -8,6 +8,7 @@
 //! and listen; channels are managed by whoever runs the server, through
 //! [`ServerHandle`].
 
+mod bonjour;
 mod conn;
 mod fallback;
 mod net;
@@ -47,6 +48,9 @@ pub struct Settings {
     pub port: u16,
     /// Needed to connect when set.
     pub password: Option<String>,
+    /// Other passwords that also let a client in when `password` is set
+    /// (Theater Show View: the edit passcode, besides the view passcode).
+    pub also_accepted: Vec<String>,
     pub welcome_text: String,
     pub max_users: u32,
     /// Bits per second each client may send.
@@ -57,6 +61,10 @@ pub struct Settings {
     /// Voice loss (0.03 = 3 %) at which a client is moved from UDP to TCP
     /// for a while; 0 never moves anyone. See `fallback.rs`.
     pub tcp_fallback_loss: f32,
+    /// Announce the server on the local network (Bonjour, `_mumble._tcp`)
+    /// so clients find it without an address, on `interfaces` when set.
+    /// Off by default: the Mac app announces through Apple's DNS-SD itself.
+    pub advertise: bool,
 }
 
 impl Default for Settings {
@@ -65,12 +73,14 @@ impl Default for Settings {
             name: "TheaterTalk".into(),
             port: DEFAULT_PORT,
             password: None,
+            also_accepted: Vec::new(),
             welcome_text: String::new(),
             max_users: 50,
             max_bandwidth: 558_000,
             channels: Vec::new(),
             interfaces: Vec::new(),
             tcp_fallback_loss: 0.03,
+            advertise: false,
         }
     }
 }
@@ -146,6 +156,7 @@ pub struct ServerHandle {
     sockets: Arc<net::Sockets>,
     port: u16,
     cert_sha256: String,
+    bonjour: Option<bonjour::Advertiser>,
 }
 
 impl ServerHandle {
@@ -194,6 +205,7 @@ impl ServerHandle {
         let port = settings.port;
         let settings_port = port;
         let only = settings.interfaces.clone();
+        let announce = settings.advertise.then(|| (settings.name.clone(), settings.interfaces.clone()));
         let (wildcard, port) = if only.is_empty() {
             let (tcp, udp) = bind(port)?;
             let port = tcp.local_addr()?.port();
@@ -223,6 +235,15 @@ impl ServerHandle {
         let sockets = net::Sockets::start(port, only, wildcard, shared.clone(), acceptor, shutdown_rx, fixed_port)
             .map_err(|source| StartError::Bind { port, source })?;
         tracing::info!(port, "server started");
+        // Serving matters more than being found: a failed announcement only
+        // means typing the address.
+        let bonjour = announce.and_then(|(name, interfaces)| match bonjour::Advertiser::start(&name, port, &interfaces) {
+            Ok(a) => Some(a),
+            Err(e) => {
+                tracing::warn!("Bonjour announcement failed; clients must enter the address: {e}");
+                None
+            }
+        });
         Ok(Self {
             shared,
             shutdown,
@@ -230,6 +251,7 @@ impl ServerHandle {
             sockets,
             port,
             cert_sha256: mumble_core::cert::sha256_hex(&identity.cert_der),
+            bonjour,
         })
     }
 
@@ -358,6 +380,8 @@ impl ServerHandle {
 
     /// Disconnects everyone and closes the sockets.
     pub fn stop(&mut self) {
+        // Say goodbye first, so clients stop listing the server.
+        self.bonjour = None;
         let _ = self.shutdown.send(true);
         if let Some(rt) = self.runtime.take() {
             if tokio::runtime::Handle::try_current().is_ok() {

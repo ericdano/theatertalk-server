@@ -171,6 +171,81 @@ async fn voice_not_heard_in_other_channel_but_loopback_works() {
     }
 }
 
+/// Puts bob in channel 5 (Games) and waits until alice has seen it.
+async fn bob_to_games(bob: &Client, a_events: &mut UnboundedReceiver<Event>) {
+    bob.join_channel(5).unwrap();
+    wait_for(a_events, |e| match e {
+        Event::UserChanged(u) if u.name == "bob" && u.channel_id == 5 => Some(()),
+        _ => None,
+    })
+    .await;
+}
+
+/// The all call (TheaterTalk and Theater Show View): voice target 1 is the
+/// root channel and its children, so someone in another channel hears it.
+#[tokio::test(flavor = "multi_thread")]
+async fn all_call_reaches_every_channel() {
+    use mumble_core::proto::mumble::voice_target::Target;
+    let server = default_server();
+    let (alice, mut a_events) = connect(&server, "alice", false).await;
+    let (bob, mut b_events) = connect(&server, "bob", false).await;
+    bob_to_games(&bob, &mut a_events).await;
+    let everyone = Target { channel_id: Some(0), children: Some(true), ..Default::default() };
+    alice.set_voice_target(1, vec![everyone]).unwrap();
+    // Give the server the target before the voice.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    for n in 0..5 {
+        alice.send_audio(frame(n, 1)).unwrap();
+    }
+    let heard = wait_for(&mut b_events, |e| match e {
+        Event::Audio(a) => Some(a.session),
+        _ => None,
+    })
+    .await;
+    assert_eq!(heard, alice.state().own_session.unwrap());
+}
+
+/// Listening: bob stays in Games but hears the root channel too, and stops
+/// hearing it when he stops listening.
+#[tokio::test(flavor = "multi_thread")]
+async fn listening_hears_another_channel() {
+    let server = default_server();
+    let (alice, mut a_events) = connect(&server, "alice", false).await;
+    let (bob, mut b_events) = connect(&server, "bob", false).await;
+    bob_to_games(&bob, &mut a_events).await;
+    bob.start_listening(vec![0]).unwrap();
+    wait_for(&mut a_events, |e| match e {
+        Event::UserChanged(u) if u.name == "bob" && u.listening_channels.contains(&0) => Some(()),
+        _ => None,
+    })
+    .await;
+    for n in 0..5 {
+        alice.send_audio(frame(n, 0)).unwrap();
+    }
+    let heard = wait_for(&mut b_events, |e| match e {
+        Event::Audio(a) => Some(a.session),
+        _ => None,
+    })
+    .await;
+    assert_eq!(heard, alice.state().own_session.unwrap());
+
+    bob.stop_listening(vec![0]).unwrap();
+    wait_for(&mut a_events, |e| match e {
+        Event::UserChanged(u) if u.name == "bob" && u.listening_channels.is_empty() => Some(()),
+        _ => None,
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    while b_events.try_recv().is_ok() {}
+    for n in 5..10 {
+        alice.send_audio(frame(n, 0)).unwrap();
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    while let Ok(ev) = b_events.try_recv() {
+        assert!(!matches!(ev, Event::Audio(_)), "bob stopped listening and must not hear alice");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn text_messages_reach_the_channel_and_users() {
     let server = default_server();
@@ -294,6 +369,17 @@ async fn rejects_bad_logins() {
     assert_eq!(server.snapshot().users.len(), 1);
     let err = try_connect(&server, "   ", false, Some("secret")).await.err().expect("should be rejected");
     assert!(matches!(err, Error::Rejected { kind: RejectKind::InvalidUsername, .. }), "{err:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn accepts_the_other_passwords() {
+    let server = start(Settings { password: Some("view".into()), also_accepted: vec!["edit".into()], ..Default::default() });
+    assert!(try_connect(&server, "alice", false, Some("view")).await.is_ok());
+    assert!(try_connect(&server, "bob", false, Some("edit")).await.is_ok());
+    let err = try_connect(&server, "carol", false, Some("nope")).await.err().expect("should be rejected");
+    assert!(matches!(err, Error::Rejected { kind: RejectKind::WrongServerPassword, .. }), "{err:?}");
+    let err = try_connect(&server, "dave", false, None).await.err().expect("should be rejected");
+    assert!(matches!(err, Error::Rejected { kind: RejectKind::WrongServerPassword, .. }), "{err:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
