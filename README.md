@@ -5,7 +5,7 @@
 Copyright © 2026 Eric Dannewitz. If you find it useful, you can [buy me a coffee](https://buymeacoffee.com/ericdannewitz).
 
 A voice chat server for the people in one building: a cast and crew, a
-classroom, an office. Run it on a Mac and everyone on the same Wi-Fi network
+classroom, an office. Run it on a Mac or a Windows PC and everyone on the same Wi-Fi network
 can talk to each other from their phones, tablets or computers, with
 channels for each group (Stage, Backstage, Booth…).
 
@@ -15,12 +15,20 @@ apps for phones.
 
 ## Download
 
-Get the signed and notarized Mac app from
-[Releases](../../releases). It needs macOS 14 or later and runs on Apple
-silicon and Intel Macs.
+Get it from [Releases](../../releases):
+
+- **Mac**: `TheaterTalk-Server-<version>.zip`, signed and notarized. It needs
+  macOS 14 or later and runs on Apple silicon and Intel Macs.
+- **Windows**: `TheaterTalk-Server_<version>_windows-x64-setup.exe`, for
+  Windows 10 and 11. The installer is not code-signed yet, so Windows
+  SmartScreen may warn you: click **More info**, then **Run anyway**. It
+  installs for your user only and needs no administrator password.
+
+Both update themselves when a new version comes out.
 
 1. Open **TheaterTalk Server** and click **Start**. Allow it to find devices
-   on your local network when macOS asks.
+   on your local network when macOS asks. On Windows, allow it through the
+   firewall on private networks when Windows asks.
 2. On each device, open a Mumble client. The server shows up under the
    local network (or LAN) servers. If it doesn't, connect to the address
    shown in the app, port 64738.
@@ -30,8 +38,9 @@ silicon and Intel Macs.
 
 ## What it does
 
-- Start and stop from the window or the menu-bar icon. Closing the window
-  keeps the server running in the menu bar.
+- Start and stop from the window or the menu-bar icon (the tray icon on
+  Windows). Closing the window keeps the server running there.
+- Can start when you sign in, so the server is up whenever the computer is.
 - Announces itself over Bonjour (`_mumble._tcp`) so clients find it without
   an address.
 - Live view of channels, who is connected and who is talking.
@@ -45,7 +54,7 @@ silicon and Intel Macs.
 
 There are no accounts, permissions, bans or database: everyone who can
 connect may talk, whisper, send messages and listen in. The person at the
-Mac is the admin. It is built for a local network, not the internet.
+computer running it is the admin. It is built for a local network, not the internet.
 
 ## Layout
 
@@ -55,12 +64,13 @@ Mac is the admin. It is built for a local network, not the internet.
 | `crates/mumble-server` | The server, plus a headless `mumble-server` command |
 | `crates/mumble-server-ffi` | Swift bindings for the Mac app (UniFFI) |
 | `macos/` | The SwiftUI Mac app |
+| `windows/` | The Windows app (Tauri: Rust with a plain HTML window) |
 | `proto/` | Mumble's protocol definitions |
 
 ## Building
 
-Requirements: Rust (via `rustup`), and for the Mac app Xcode and XcodeGen
-(`brew install xcodegen`).
+Requirements: Rust (via `rustup`); for the Mac app Xcode and XcodeGen
+(`brew install xcodegen`); for the Windows app Node.js.
 
 ```sh
 cargo test --workspace                      # unit and end-to-end tests
@@ -69,7 +79,12 @@ cargo run -p mumble-server -- --interface en0   # only on en0
 RUST_LOG=mumble_server=debug cargo run -p mumble-server   # per-device voice stats
 
 cd macos && xcodegen && open TheaterTalkServer.xcodeproj
+
+cd windows && npm install && npx tauri dev   # the Windows app (also runs on a Mac for testing)
 ```
+
+The Windows installer is built on GitHub by the **Build Windows app**
+workflow (Actions tab, "Run workflow").
 
 See [macos/README.md](macos/README.md) for the app.
 

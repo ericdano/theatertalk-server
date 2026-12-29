@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TheaterTalk Server</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="status">
+      <span id="dot" class="dot"></span>
+      <div>
+        <div id="title" class="title">Stopped</div>
+        <div id="subtitle" class="sub"></div>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="message" title="Send a message to everyone connected">📣 Message everyone</button>
+      <button id="settings" title="Server settings">⚙ Settings</button>
+      <button id="restart" class="hidden">Restart</button>
+      <button id="toggle" class="primary">Start</button>
+    </div>
+  </header>
+
+  <div id="banners"></div>
+
+  <main>
+    <ul id="tree" class="tree"></ul>
+    <div class="below">
+      <button id="add-root">＋ Add channel</button>
+      <span class="hint">Each channel has buttons to add a channel inside it, rename it or delete it.</span>
+    </div>
+  </main>
+
+  <footer>
+    <span id="version"></span>
+    <span>TheaterTalk speaks the Mumble protocol and is not affiliated with the Mumble project.</span>
+    <a href="#" id="coffee">Buy me a coffee</a>
+  </footer>
+
+  <!-- Asks for a line of text: channel names, messages, kick reasons. -->
+  <dialog id="ask">
+    <form method="dialog">
+      <h3 id="ask-title"></h3>
+      <p id="ask-note" class="sub"></p>
+      <input id="ask-input" />
+      <div class="buttons">
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button id="ask-ok" value="ok" class="primary">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="settings-dialog">
+    <form method="dialog" id="settings-form">
+      <h3>Settings</h3>
+      <fieldset>
+        <legend>Server</legend>
+        <label>Name <input name="name" required /></label>
+        <label class="check"><input type="checkbox" name="startAtLaunch" /> Start the server when the app opens</label>
+        <label class="check"><input type="checkbox" id="with-windows" /> Open TheaterTalk Server when I sign in to Windows (in the tray)</label>
+        <label>Port <input name="port" type="number" min="1" max="65535" required /></label>
+        <label>Most people at once <input name="maxUsers" type="number" min="1" max="1000" required /></label>
+        <div class="networks">
+          <span>Network</span>
+          <label class="check"><input type="radio" name="netmode" value="all" /> All networks</label>
+          <label class="check"><input type="radio" name="netmode" value="some" /> Only the networks ticked below</label>
+          <div id="network-list"></div>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Password</legend>
+        <input name="password" type="text" autocomplete="off" placeholder="No password" />
+        <p class="sub">Leave empty to let anyone on your network join.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Welcome message</legend>
+        <textarea name="welcomeText" rows="2"></textarea>
+      </fieldset>
+      <fieldset id="cert-box">
+        <legend>Certificate</legend>
+        <code id="fingerprint"></code>
+        <p class="sub">Devices ask you to trust this the first time they connect. Check that the fingerprint matches.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Updates</legend>
+        <div class="row"><span id="update-state" class="sub"></span><button type="button" id="check-update">Check for updates</button></div>
+      </fieldset>
+      <div class="buttons">
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="save" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

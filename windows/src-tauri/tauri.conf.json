@@ -1,0 +1,49 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TheaterTalk Server",
+  "version": "1.0.0",
+  "identifier": "org.theatertalk.server",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "TheaterTalk Server",
+        "width": 820,
+        "height": 640,
+        "minWidth": 560,
+        "minHeight": 420,
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Eric Dannewitz",
+    "copyright": "© 2026 Eric Dannewitz. TheaterTalk speaks the Mumble protocol and is not affiliated with the Mumble project.",
+    "shortDescription": "Voice chat server for your local network",
+    "createUpdaterArtifacts": true,
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico", "icons/icon.png"],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVGRjFDN0E2N0E2NTkyRDgKUldUWWttVjZwc2Z4NzZFNGlUMHBGckprK1VrVGhJS0Y0V1BPNG9XUTl0QWR1RUpGWFZMaE95eHUK",
+      "endpoints": ["https://github.com/ericdano/theatertalk-server/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

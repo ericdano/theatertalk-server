@@ -1,0 +1,80 @@
+# Builds the TheaterTalk Server Windows installer on GitHub's Windows
+# machines. Run it from the Actions tab of the public theatertalk-server repo
+# ("Run workflow") or with
+#   gh workflow run build-windows-app.yml -R ericdano/theatertalk-server
+# The result is attached to the run as a downloadable artifact.
+#
+# Updates: the installer is signed for the app's updater with the
+# TAURI_SIGNING_PRIVATE_KEY repository secret (the public key is in
+# windows/src-tauri/tauri.conf.json), and latest.json, the feed the app reads,
+# is written next to it. Attach both to the GitHub release, the installer
+# renamed TheaterTalk-Server_<version>_windows-x64-setup.exe; the app looks
+# for releases/latest/download/latest.json.
+name: Build Windows app
+
+on:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    if: github.repository == 'ericdano/theatertalk-server'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows/src-tauri
+
+      - run: npm ci
+
+      - run: npx tauri build --bundles nsis
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+
+      - name: Rename the installer and write the update feed (latest.json)
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          dir=src-tauri/target/release/bundle/nsis
+          name="TheaterTalk-Server_${version}_windows-x64-setup.exe"
+          mv "$dir"/*-setup.exe "$dir/$name"
+          sig=$(cat "$dir"/*-setup.exe.sig)
+          url="https://github.com/ericdano/theatertalk-server/releases/download/v$version/$name"
+          node -e '
+            const [file, version, signature, url] = process.argv.slice(1);
+            const feed = { version, pub_date: new Date().toISOString(),
+              notes: "", platforms: { "windows-x86_64": { signature, url } } };
+            require("fs").writeFileSync(file, JSON.stringify(feed, null, 2));
+          ' "$dir/latest.json" "$version" "$sig" "$url"
+          cat "$dir/latest.json"
+
+      - name: Start it and check the server listens
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "src-tauri\target\release\theatertalk-server-app.exe" -ArgumentList '--in-tray' -PassThru
+          Start-Sleep -Seconds 8
+          $listening = Get-NetTCPConnection -LocalPort 64738 -State Listen -ErrorAction SilentlyContinue
+          Stop-Process -Id $p.Id
+          if (-not $listening) { throw 'the server did not start' }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TheaterTalk-Server-windows
+          path: |
+            windows/src-tauri/target/release/bundle/nsis/*.exe
+            windows/src-tauri/target/release/bundle/nsis/latest.json
+          if-no-files-found: error

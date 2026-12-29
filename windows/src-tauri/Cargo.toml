@@ -1,0 +1,36 @@
+[package]
+name = "theatertalk-server-app"
+description = "TheaterTalk Server for Windows: a voice chat server for local networks"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.85"
+license = "BSD-3-Clause"
+authors = ["Eric Dannewitz"]
+
+# Its own workspace: the Tauri app stays out of the server's workspace, so
+# the server's CI (Mac and Linux) doesn't need a web view to build.
+[workspace]
+
+[[bin]]
+name = "theatertalk-server-app"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+mumble-server = { path = "../../crates/mumble-server" }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+if-addrs = "0.16"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

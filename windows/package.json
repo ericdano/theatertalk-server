@@ -1,0 +1,12 @@
+{
+  "name": "theatertalk-server-windows",
+  "private": true,
+  "version": "1.0.0",
+  "description": "TheaterTalk Server for Windows (Tauri). The window is plain HTML in ui/; this only brings the Tauri CLI.",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

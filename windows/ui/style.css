@@ -1,0 +1,98 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f7;
+  --panel: #ffffff;
+  --text: #1d1d1f;
+  --dim: #6e6e73;
+  --line: #e2e2e5;
+  --accent: #b3192b;
+  --talk: #2fa84f;
+  --warn: #a15c00;
+  --bad: #c0362c;
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e;
+    --panel: #2a2a2d;
+    --text: #f2f2f4;
+    --dim: #a1a1a6;
+    --line: #3a3a3e;
+    --accent: #e0384b;
+    --talk: #4cd471;
+    --warn: #f0b35a;
+    --bad: #ff6b5e;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; }
+button {
+  font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 6px; padding: 5px 12px; cursor: pointer;
+}
+button:hover { border-color: var(--dim); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.small { padding: 1px 7px; font-size: 12px; }
+button:disabled { opacity: 0.5; cursor: default; }
+input, textarea, select {
+  font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 5px 8px;
+}
+.hidden { display: none !important; }
+.sub { color: var(--dim); font-size: 12px; margin: 2px 0 0; }
+
+header {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.status { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.title { font-size: 16px; font-weight: 600; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--dim); flex: none; }
+.dot.on { background: var(--talk); }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+#banners .banner { margin: 8px 16px 0; padding: 8px 12px; border-radius: 6px; display: flex; gap: 10px; align-items: center; }
+.banner.warn { background: color-mix(in srgb, var(--warn) 15%, transparent); }
+.banner.bad { background: color-mix(in srgb, var(--bad) 15%, transparent); }
+.banner.info { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.banner span { flex: 1; }
+
+main { flex: 1; overflow: auto; padding: 10px 16px; }
+.tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+.tree ul { padding-left: 22px; }
+.chan { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; }
+.chan:hover { background: var(--panel); }
+.chan .name { font-weight: 600; }
+.chan .count { color: var(--dim); font-variant-numeric: tabular-nums; }
+.chan .tools, .user .tools { margin-left: auto; display: flex; gap: 4px; visibility: hidden; }
+.chan:hover .tools, .user:hover .tools, .user .tools:focus-within { visibility: visible; }
+.user { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 22px; border-radius: 6px; }
+.user:hover { background: var(--panel); }
+.user .who { min-width: 0; }
+.user .uname { font-weight: 500; }
+.user.talking .uname { color: var(--talk); }
+.user .talkdot { width: 9px; height: 9px; border-radius: 50%; background: var(--line); flex: none; }
+.user.talking .talkdot { background: var(--talk); box-shadow: 0 0 6px var(--talk); }
+.badge { font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--dim); }
+.badge.tcp { color: var(--warn); border-color: var(--warn); }
+.flag { font-size: 11px; color: var(--bad); }
+.below { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.hint { color: var(--dim); font-size: 12px; }
+
+footer { display: flex; gap: 14px; padding: 6px 16px; font-size: 11px; color: var(--dim); border-top: 1px solid var(--line); }
+footer a { color: var(--dim); margin-left: auto; }
+
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); padding: 18px; width: min(520px, 92vw); }
+dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+dialog h3 { margin: 0 0 10px; }
+dialog input:not([type="checkbox"]):not([type="radio"]), dialog textarea { width: 100%; }
+fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 10px; padding: 8px 12px; display: grid; gap: 8px; }
+legend { color: var(--dim); font-size: 12px; padding: 0 4px; }
+label { display: grid; gap: 4px; }
+label.check { display: flex; gap: 8px; align-items: center; }
+.networks { display: grid; gap: 4px; }
+#network-list { display: grid; gap: 2px; padding-left: 24px; }
+.buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+code { font-size: 11px; word-break: break-all; }
