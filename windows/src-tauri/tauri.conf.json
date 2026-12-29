@@ -27,7 +27,7 @@
     "active": true,
     "targets": ["nsis"],
     "publisher": "Eric Dannewitz",
-    "copyright": "© 2026 Eric Dannewitz. TheaterTalk speaks the Mumble protocol and is not affiliated with the Mumble project.",
+    "copyright": "© 2027 Eric Dannewitz. TheaterTalk speaks the Mumble protocol and is not affiliated with the Mumble project.",
     "shortDescription": "Voice chat server for your local network",
     "createUpdaterArtifacts": true,
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico", "icons/icon.png"],

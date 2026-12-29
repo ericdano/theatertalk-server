@@ -2,7 +2,7 @@
 
 <img src="branding/theatertalk-icon.png" alt="" width="128" align="right">
 
-Copyright © 2026 Eric Dannewitz. If you find it useful, you can [buy me a coffee](https://buymeacoffee.com/ericdannewitz).
+Copyright © 2027 Eric Dannewitz. If you find it useful, you can [buy me a coffee](https://buymeacoffee.com/ericdannewitz).
 
 A voice chat server for the people in one building: a cast and crew, a
 classroom, an office. Run it on a Mac or a Windows PC and everyone on the same Wi-Fi network

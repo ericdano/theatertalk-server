@@ -1,6 +1,6 @@
 # TheaterTalk Server (macOS)
 
-Copyright © 2026 Eric Dannewitz. If you find it useful, you can [buy me a coffee](https://buymeacoffee.com/ericdannewitz).
+Copyright © 2027 Eric Dannewitz. If you find it useful, you can [buy me a coffee](https://buymeacoffee.com/ericdannewitz).
 
 A Mac app that runs a voice chat server for devices on the same network:
 phones and tablets with the TheaterTalk app, the official Mumble apps, or
