@@ -112,7 +112,7 @@ fn loss(base: Counts, now: Counts) -> Option<f32> {
     // `lost` can shrink when a packet thought lost arrives late.
     let lost = now.lost.saturating_sub(base.lost);
     let total = good + lost;
-    (total >= MIN_WINDOW).then(|| lost as f32 / total as f32)
+    (total >= MIN_WINDOW).then_some(lost as f32 / total as f32)
 }
 
 #[cfg(test)]
