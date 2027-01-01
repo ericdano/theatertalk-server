@@ -215,6 +215,12 @@ $('message').onclick = async () => {
 $('credits').onclick = (e) => {
   e.preventDefault();
   $('credits-dialog').showModal();
+  const pre = $('licences');
+  if (pre.dataset.loaded) return;
+  fetch('licenses.txt')
+    .then((r) => r.text())
+    .then((t) => { pre.textContent = t; pre.dataset.loaded = '1'; })
+    .catch(() => { pre.textContent = 'The licence list is missing from this build.'; });
 };
 $('coffee').onclick = (e) => {
   e.preventDefault();

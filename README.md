@@ -107,8 +107,11 @@ definitions and ported code come from Mumble's source, last checked against
 the 1.7 development branch in December 2026.
 
 Mumble is under the BSD 3-Clause licence; its notice is in
-[`proto/LICENSE.mumble`](proto/LICENSE.mumble), and the apps show it (the
-Mac app in its About panel, the Windows app under **Credits**).
+[`proto/LICENSE.mumble`](proto/LICENSE.mumble). The apps show it, with the
+licences of everything else they are built with (the Rust crates, and Sparkle
+on the Mac): on the Mac under Help ▸ Open-Source Licences
+(`macos/Resources/licenses.txt`), on Windows under **Credits**
+(`windows/ui/licenses.txt`).
 
 TheaterTalk is an independent project. It is not affiliated with or endorsed
 by the Mumble project.
