@@ -86,19 +86,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 }
 
-/// Credits for the About panel. TheaterTalk is built on Mumble's protocol
-/// and code, so it says so, and that it is not an official Mumble product.
+/// Credits for the About panel. TheaterTalk's voice chat is based on Mumble's
+/// protocol and code, so it says so, carries Mumble's licence, and says that
+/// it is not an official Mumble product.
 enum Credits {
   static let text = """
     TheaterTalk Server lets phones, tablets and computers on the same network talk to each other.
 
-    It speaks the Mumble voice chat protocol, so Mumble apps can connect too. Mumble is free, \
-    open-source software by the Mumble team (www.mumble.info), released under the BSD 3-Clause \
-    licence. TheaterTalk uses Mumble's protocol definitions and ports parts of its encryption code.
+    Its voice chat is based on Mumble (www.mumble.info), the free, open-source voice chat \
+    software by The Mumble Developers. TheaterTalk uses Mumble's protocol, so Mumble apps can \
+    connect too, and code ported from Mumble, such as its voice encryption, under Mumble's \
+    BSD 3-Clause licence (below).
 
     TheaterTalk is an independent project and is not affiliated with or endorsed by the Mumble project.
 
     ☕ Support this project: buy me a coffee
+
+    ——— Mumble's licence ———
+
+    """ + mumbleLicense
+
+  /// Mumble's licence (`proto/LICENSE.mumble`), which its BSD terms ask to
+  /// ship with the app.
+  static let mumbleLicense = """
+    Copyright (C) The Mumble Developers
+
+    All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without modification, are \
+    permitted provided that the following conditions are met:
+
+    - Redistributions of source code must retain the above copyright notice, this list of \
+    conditions and the following disclaimer.
+    - Redistributions in binary form must reproduce the above copyright notice, this list of \
+    conditions and the following disclaimer in the documentation and/or other materials \
+    provided with the distribution.
+    - Neither the name of The Mumble Developers nor the names of its contributors may be used \
+    to endorse or promote products derived from this software without specific prior written \
+    permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS \
+    OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF \
+    MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE \
+    FOUNDATION OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, \
+    EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF \
+    SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) \
+    HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR \
+    TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS \
+    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+    For questions and inquiries about Mumble's license, please contact license@mumble.info.
     """
 
   static let coffeeURL = URL(string: "https://buymeacoffee.com/ericdannewitz")!

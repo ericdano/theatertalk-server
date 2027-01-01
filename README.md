@@ -9,7 +9,8 @@ classroom, an office. Run it on a Mac or a Windows PC and everyone on the same W
 can talk to each other from their phones, tablets or computers, with
 channels for each group (Stage, Backstage, Booth…).
 
-TheaterTalk speaks the [Mumble](https://www.mumble.info) protocol, so any
+TheaterTalk's voice chat is based on [Mumble](https://www.mumble.info) (see
+[Credits](#credits-based-on-mumble)). It speaks the Mumble protocol, so any
 Mumble client can connect: Mumble on Windows, macOS and Linux, and the Mumble
 apps for phones.
 
@@ -88,12 +89,26 @@ workflow (Actions tab, "Run workflow").
 
 See [macos/README.md](macos/README.md) for the app.
 
-## Credits
+## Credits: based on Mumble
 
-TheaterTalk is built on the protocol of [Mumble](https://www.mumble.info),
-free and open-source voice chat software by the Mumble team. TheaterTalk uses
-Mumble's protocol definitions and ports parts of its encryption code, under
-Mumble's BSD 3-Clause licence (`proto/LICENSE.mumble`).
+The voice chat in TheaterTalk is based on [Mumble](https://www.mumble.info),
+the free, open-source voice chat software by The Mumble Developers
+([github.com/mumble-voip/mumble](https://github.com/mumble-voip/mumble)).
+From Mumble, TheaterTalk uses:
+
+- the protocol definitions in [`proto/`](proto), from the Mumble source tree;
+- code ported from Mumble's desktop client: the OCB2-AES128 voice encryption
+  (`CryptStateOCB2.cpp`) and its tests (`TestCrypt.cpp`), and the varint
+  packet encoding.
+
+Mumble version: TheaterTalk speaks the Mumble 1.5 protocol, and Mumble
+clients 1.4 and later can connect. The protocol
+definitions and ported code come from Mumble's source, last checked against
+the 1.7 development branch in December 2026.
+
+Mumble is under the BSD 3-Clause licence; its notice is in
+[`proto/LICENSE.mumble`](proto/LICENSE.mumble), and the apps show it (the
+Mac app in its About panel, the Windows app under **Credits**).
 
 TheaterTalk is an independent project. It is not affiliated with or endorsed
 by the Mumble project.

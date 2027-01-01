@@ -53,7 +53,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: TheaterTalk Server
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.social-networking
-        INFOPLIST_KEY_NSHumanReadableCopyright: "BSD-3-Clause. Built on the Mumble protocol; not affiliated with the Mumble project."
+        INFOPLIST_KEY_NSHumanReadableCopyright: "BSD-3-Clause. Voice chat based on Mumble (BSD-3-Clause); not affiliated with the Mumble project."
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: TheaterTalk Server lets devices on your network find it and connect for voice chat.
     info:
       path: Info.plist

@@ -212,6 +212,10 @@ $('message').onclick = async () => {
   const text = await ask('Message everyone', { ok: 'Send', note: 'Everyone connected sees it.' });
   if (text) await invoke('message_everyone', { text });
 };
+$('credits').onclick = (e) => {
+  e.preventDefault();
+  $('credits-dialog').showModal();
+};
 $('coffee').onclick = (e) => {
   e.preventDefault();
   invoke('buy_coffee');
